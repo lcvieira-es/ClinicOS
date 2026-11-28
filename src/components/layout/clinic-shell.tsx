@@ -273,7 +273,7 @@ export function ClinicShell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">{children}</main>
+        <main className="module-background flex-1 px-4 py-5 sm:px-6 lg:px-8 lg:py-6">{children}</main>
         <AppFooter variant="clinic" />
       </div>
     </div>

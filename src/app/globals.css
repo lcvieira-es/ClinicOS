@@ -125,6 +125,23 @@
     border-radius: 999px;
   }
 
+  /* Fundo dos módulos: textura Clinic-bg.jpg com camada de cor institucional. */
+  .module-background {
+    background-color: var(--color-sky-100);
+    background-image:
+      linear-gradient(
+        135deg,
+        rgba(232, 244, 253, 0.92) 0%,
+        rgba(232, 244, 253, 0.7) 55%,
+        rgba(15, 252, 190, 0.14) 100%
+      ),
+      url('/Clinic-bg.jpg');
+    background-size: cover, cover;
+    background-position: center, center;
+    background-attachment: fixed, fixed;
+    background-repeat: no-repeat, no-repeat;
+  }
+
   .table-shell {
     overflow: hidden;
     border: 1px solid var(--color-line);
@@ -213,6 +230,7 @@
   }
   main {
     padding: 0 !important;
+    background: #ffffff !important;
   }
   /* Remove linhas/bordas para visual limpo de PDF */
   table, th, td, .border, .border-t, .border-b, .border-line, [class*="border"] {
