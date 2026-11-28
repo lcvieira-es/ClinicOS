@@ -8,6 +8,8 @@ import {
   ChevronDown,
   LogOut,
   Menu,
+  Pin,
+  PinOff,
   Printer,
   Search,
   ShieldCheck,
@@ -49,23 +51,47 @@ export function ClinicShell({
 }: ClinicShellProps) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [sidebarPinned, setSidebarPinned] = useState(true);
 
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
+  useEffect(() => {
+    const saved = window.localStorage.getItem('clinicos:sidebar-pinned');
+    if (saved !== null) setSidebarPinned(saved === 'true');
+  }, []);
+
+  function toggleSidebarPinned() {
+    setSidebarPinned((current) => {
+      window.localStorage.setItem('clinicos:sidebar-pinned', String(!current));
+      return !current;
+    });
+  }
+
   const sidebar = (
     <div className="flex h-full flex-col bg-gradient-to-b from-navy-900 to-navy-950">
       <div className="flex items-center justify-between px-5 pb-4 pt-5">
         <Logo variant="light" withTagline />
-        <button
-          type="button"
-          className="flex h-8 w-8 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white lg:hidden"
-          onClick={() => setMobileOpen(false)}
-          aria-label="Fechar menu"
-        >
-          <X className="h-4 w-4" />
-        </button>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            className="hidden h-8 w-8 items-center justify-center rounded-lg text-white/60 transition hover:bg-white/10 hover:text-white lg:flex"
+            onClick={toggleSidebarPinned}
+            aria-label={sidebarPinned ? 'Ocultar painel lateral' : 'Fixar painel lateral'}
+            title={sidebarPinned ? 'Ocultar painel lateral' : 'Fixar painel lateral'}
+          >
+            {sidebarPinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />}
+          </button>
+          <button
+            type="button"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-white/60 hover:bg-white/10 hover:text-white lg:hidden"
+            onClick={() => setMobileOpen(false)}
+            aria-label="Fechar menu"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
       </div>
 
       <div className="mx-3 mb-4 rounded-xl border border-white/10 bg-white/[0.04] p-3">
@@ -169,7 +195,12 @@ export function ClinicShell({
   );
 
   return (
-    <div className="min-h-screen bg-transparent lg:pl-[336px]">
+    <div
+      className={cn(
+        'min-h-screen bg-transparent',
+        sidebarPinned ? 'lg:pl-[336px]' : '',
+      )}
+    >
       {mobileOpen ? (
         <div className="fixed inset-0 z-40 lg:hidden">
           <button
@@ -182,7 +213,9 @@ export function ClinicShell({
         </div>
       ) : null}
 
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-[336px] lg:block">{sidebar}</aside>
+      {sidebarPinned ? (
+        <aside className="fixed inset-y-0 left-0 z-30 hidden w-[336px] lg:block">{sidebar}</aside>
+      ) : null}
 
       <div className="flex min-h-screen flex-col">
         <header className="sticky top-0 z-20 border-b border-line bg-white/90 backdrop-blur supports-[backdrop-filter]:bg-white/80">
@@ -195,6 +228,18 @@ export function ClinicShell({
             >
               <Menu className="h-4 w-4" />
             </button>
+
+            {!sidebarPinned ? (
+              <button
+                type="button"
+                className="hidden h-9 w-9 items-center justify-center rounded-lg border border-line text-navy-900 transition hover:bg-sky-50 lg:flex"
+                onClick={toggleSidebarPinned}
+                aria-label="Fixar painel lateral"
+                title="Fixar painel lateral"
+              >
+                <Pin className="h-4 w-4" />
+              </button>
+            ) : null}
 
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
