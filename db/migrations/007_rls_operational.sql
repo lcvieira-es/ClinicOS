@@ -31,7 +31,7 @@ begin
       ('exam_order_items',          array['clinic_admin','doctor','receptionist','finance'], array['clinic_admin','doctor','receptionist'],  array['clinic_admin']),
       ('exam_results',              array['clinic_admin','doctor','receptionist'],            array['clinic_admin','doctor'],                 array['clinic_admin']),
       ('insurance_claims',          array['clinic_admin','finance','receptionist'],           array['clinic_admin','finance'],                array['clinic_admin']),
-      ('financial_transactions',    array['clinic_admin','finance'],                          array['clinic_admin','finance'],                array['clinic_admin']),
+      ('financial_transactions',    array['clinic_admin','finance'],                          array['clinic_admin','finance'],                array['clinic_admin','finance']),
       ('inventory_items',           array['clinic_admin','doctor','receptionist','finance'], array['clinic_admin','finance'],                array['clinic_admin']),
       ('inventory_movements',       array['clinic_admin','doctor','receptionist','finance'], array['clinic_admin','finance'],                array['clinic_admin']),
       ('documents',                 array['clinic_admin','doctor','receptionist'],            array['clinic_admin','doctor','receptionist'],  array['clinic_admin']),

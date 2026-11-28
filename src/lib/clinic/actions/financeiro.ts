@@ -156,10 +156,19 @@ export async function deleteTransactionAction(formData: FormData) {
   }
 
   try {
-    await withTenant(
+    const deleted = await withTenant(
       { userId: access.user.id, clinicId: access.user.activeClinicId },
-      (tx) => tx.query(`delete from financial_transactions where id = $1`, [transactionId]),
+      (tx) =>
+        tx.query<{ id: string }>(
+          `delete from financial_transactions where id = $1 returning id`,
+          [transactionId],
+        ),
     );
+    if (deleted.length === 0) {
+      // O RLS pode filtrar a linha silenciosamente; nunca informar sucesso
+      // quando nenhum registro foi removido.
+      throw new ActionError('Lançamento não encontrado ou sem permissão para excluir.');
+    }
     revalidatePath('/app/financeiro');
     redirect(`/app/financeiro?msg=${encodeURIComponent('Lançamento excluído.')}`);
   } catch (error) {
