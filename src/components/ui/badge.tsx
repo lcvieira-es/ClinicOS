@@ -80,6 +80,21 @@ const statusMap: Record<string, { label: string; tone: BadgeTone }> = {
   convidado: { label: 'Convidado', tone: 'info' },
   suspenso: { label: 'Suspenso', tone: 'warning' },
   removido: { label: 'Removido', tone: 'neutral' },
+  rascunho: { label: 'Rascunho', tone: 'neutral' },
+  enviada: { label: 'Enviada', tone: 'info' },
+  aprovada: { label: 'Aprovada', tone: 'success' },
+  glosada: { label: 'Glosada', tone: 'danger' },
+  elaboracao: { label: 'Em elaboração', tone: 'neutral' },
+  aguardando_assinatura: { label: 'Aguardando assinatura', tone: 'warning' },
+  renovacao: { label: 'Em renovação', tone: 'info' },
+  encerrado: { label: 'Encerrado', tone: 'neutral' },
+  coberto: { label: 'Coberto', tone: 'success' },
+  parcial: { label: 'Parcial', tone: 'warning' },
+  nao_coberto: { label: 'Não coberto', tone: 'danger' },
+  solicitada: { label: 'Solicitada', tone: 'info' },
+  autorizada: { label: 'Autorizada', tone: 'success' },
+  parcialmente_autorizada: { label: 'Parcialmente autorizada', tone: 'warning' },
+  negada: { label: 'Negada', tone: 'danger' },
 };
 
 export function StatusBadge({ status, className }: { status: string; className?: string }) {

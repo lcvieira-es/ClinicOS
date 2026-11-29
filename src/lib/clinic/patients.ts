@@ -238,12 +238,20 @@ export async function getPatientConsents(
   });
 }
 
-/** Convênios: prioriza os contratos ativos da clínica; senão, o catálogo global. */
+/** Convênios: prioriza as operadoras cadastradas pela clínica, depois contratos antigos e, por fim, o catálogo global. */
 export async function listInsuranceOptions(
   userId: string,
   clinicId: string,
 ): Promise<Array<{ id: string; name: string }>> {
   return withTenant({ userId, clinicId }, async (tx) => {
+    const own = await tx.query<{ id: string; name: string }>(
+      `select id, name from insurers
+        where clinic_id = $1 and status = 'ativo' and deleted_at is null
+        order by name`,
+      [clinicId],
+    );
+    if (own.length > 0) return own;
+
     const contracted = await tx.query<{ id: string; name: string }>(
       `select distinct ip.id, ip.name
          from clinic_insurance_contracts c

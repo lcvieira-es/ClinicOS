@@ -13,7 +13,8 @@
     "db:setup-pg": "node tools/apply-migrations-pg.mjs",
     "db:seed-prod": "node tools/seed-production.mjs",
     "db:test-connection": "node tools/test-db-connection.mjs",
-    "rls:check": "node tools/rls-check.mjs"
+    "rls:check": "node tools/rls-check.mjs",
+    "test:convenios": "node tools/test-insurance-module.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.16",

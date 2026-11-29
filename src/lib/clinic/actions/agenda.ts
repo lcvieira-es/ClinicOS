@@ -46,6 +46,7 @@ const appointmentSchema = z.object({
     .default('particular'),
   amount: z.string().trim().optional(),
   notes: z.string().trim().optional(),
+  insuranceProviderId: UUID_OPT,
 });
 
 const blockSchema = z.object({
@@ -182,6 +183,9 @@ export async function createAppointmentAction(
     return { error: parsed.error.issues[0]?.message ?? 'Dados inválidos.' };
   }
   const data = parsed.data;
+  if (data.paymentMethod === 'convenio' && !data.insuranceProviderId) {
+    return { error: 'Selecione a operadora para atendimento por convênio.' };
+  }
   console.error('[appt-debug] date=', data.date, 'time=', data.time, 'unitId=', data.unitId, 'patientId=', data.patientId);
   console.error('[appt-debug] clinicId=', clinicId, 'unitId=', data.unitId, 'patientId=', data.patientId, 'profId=', data.professionalId);
   console.error('[appt-debug] date=', data.date, 'time=', data.time);
@@ -237,10 +241,11 @@ export async function createAppointmentAction(
         `insert into appointments (
            clinic_id, unit_id, patient_id, professional_id, type, status,
            scheduled_start, scheduled_end, payment_method, amount, notes,
-           created_by
+           insurance_provider_id, created_by
          ) values (
            $1, $2::uuid, $3::uuid, $4::uuid, $5::appointment_type, 'agendada',
-           $6::timestamptz, $7::timestamptz, $8::payment_method, $9, $10, $11::uuid
+           $6::timestamptz, $7::timestamptz, $8::payment_method, $9, $10,
+           $12::uuid, $11::uuid
          )
          returning id`,
         [
@@ -255,6 +260,7 @@ export async function createAppointmentAction(
           amount,
           clean(data.notes),
           userId,
+          data.paymentMethod === 'convenio' ? clean(data.insuranceProviderId) : null,
         ],
       );
 

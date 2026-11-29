@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
 import { AppointmentForm } from '@/components/clinic/appointment-form';
+import { listInsuranceOptions } from '@/lib/clinic/patients';
 
 export const metadata = { title: 'Novo agendamento' };
 
@@ -20,11 +21,12 @@ export default async function NewAppointmentPage() {
   }
 
   const user = access.user;
-  const [patients, professionals, units, schedules] = await Promise.all([
+  const [patients, professionals, units, schedules, insurances] = await Promise.all([
     listPatientOptions(user.id, user.activeClinicId),
     listProfessionals(user.id, user.activeClinicId),
     listUnits(user.id, user.activeClinicId),
     listSchedulesForClinic(user.id, user.activeClinicId),
+    listInsuranceOptions(user.id, user.activeClinicId),
   ]);
   const busySlots = await listBusySlotsForProfessionals(
     user.id,
@@ -57,6 +59,7 @@ export default async function NewAppointmentPage() {
             units={units.map((u) => ({ id: u.id, name: u.name }))}
             schedules={schedules}
             busySlots={busySlots}
+            insurances={insurances.map((i) => ({ id: i.id, name: i.name }))}
           />
         </CardBody>
       </Card>

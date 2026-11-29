@@ -40,6 +40,7 @@ export function AppointmentForm({
   busySlots,
   action = createAppointmentAction,
   lockedPatient,
+  insurances = [],
 }: {
   patients: Option[];
   professionals: Professional[];
@@ -48,7 +49,9 @@ export function AppointmentForm({
   busySlots: BusySlot[];
   action?: (prev: ClinicFormState, formData: FormData) => Promise<ClinicFormState>;
   lockedPatient?: LockedPatient;
+  insurances?: Option[];
 }) {
+  const [paymentMethod, setPaymentMethod] = useState('particular');
   const [state, formAction, pending] = useActionState<ClinicFormState, FormData>(
     action,
     {},
@@ -332,6 +335,31 @@ export function AppointmentForm({
               <option value="avaliacao">Avaliação</option>
             </Select>
           </Field>
+
+          <Field label="Forma de pagamento" htmlFor="paymentMethod">
+            <Select
+              id="paymentMethod"
+              name="paymentMethod"
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value)}
+            >
+              <option value="particular">Particular</option>
+              <option value="convenio">Convênio</option>
+            </Select>
+          </Field>
+
+          {paymentMethod === 'convenio' ? (
+            <Field
+              label="Operadora"
+              htmlFor="insuranceProviderId"
+              hint="Somente operadoras aceitas pela clínica"
+            >
+              <Select id="insuranceProviderId" name="insuranceProviderId" defaultValue="">
+                <option value="" disabled>Selecione…</option>
+                {insurances.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
+              </Select>
+            </Field>
+          ) : null}
 
           <Field label="Observações" htmlFor="notes" className="sm:col-span-2">
             <Input id="notes" name="notes" placeholder="Motivo, observações…" />
