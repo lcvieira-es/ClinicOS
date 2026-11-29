@@ -1,4 +1,5 @@
 import {
+  BellRing,
   Boxes,
   Building,
   CalendarDays,
@@ -49,6 +50,7 @@ const icons: Record<NavIconName, LucideIcon> = {
   layers: Layers,
   boxes: Boxes,
   'file-badge': FileBadge,
+  'bell-ring': BellRing,
   home: Home,
 };
 

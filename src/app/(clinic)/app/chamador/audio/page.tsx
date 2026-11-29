@@ -1,0 +1,52 @@
+import type { Metadata } from 'next';
+import { Alert } from '@/components/ui/alert';
+import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { PageHeader } from '@/components/ui/page-header';
+import { ConfigForm } from '@/components/clinic/config-form';
+import { saveQueueSettingAction } from '@/lib/clinic/actions/chamador';
+import { requireModule } from '@/lib/clinic/module-guard';
+import { AccessRestricted } from '@/components/feedback/access-restricted';
+import { listSettings } from '@/lib/clinic/chamador';
+
+export const metadata: Metadata = { title: 'Áudio e voz · Chamador · ClinicOS' };
+
+export default async function AudioPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ msg?: string; erro?: string }>;
+}) {
+  const access = await requireModule('chamador');
+  if (!access.allowed) return <AccessRestricted homeHref="/app/painel" homeLabel="Voltar ao painel" />;
+  if (!access.permissions.has('clinic_chamador:manage')) return <AccessRestricted homeHref="/app/chamador" homeLabel="Voltar" />;
+  const sp = await searchParams;
+  const settings = await listSettings({ userId: access.user.id, clinicId: access.user.activeClinicId });
+  const global = settings.find((s) => !s.unit_id && !s.specialty);
+
+  return (
+    <div className="animate-fade space-y-5">
+      <PageHeader eyebrow="Chamador" title="Áudio e voz" description="Alerta sonoro e anúncio em português brasileiro via Web Audio e SpeechSynthesis." />
+      {sp.msg ? <Alert variant="success">{decodeURIComponent(sp.msg)}</Alert> : null}
+      {sp.erro ? <Alert variant="danger">{decodeURIComponent(sp.erro)}</Alert> : null}
+      <Alert variant="info" title="Anúncio">
+        Exemplo: “Atenção! Senha C um. Maria Oliveira. Dirija-se ao consultório dois.” O número é pronunciado dígito a dígito (C23 → “Cê vinte e três”).
+      </Alert>
+      <Card>
+        <CardHeader title="Configuração global de áudio" description="Aplicável quando não houver configuração específica por unidade/especialidade." />
+        <CardBody>
+          <ConfigForm action={saveQueueSettingAction} submitLabel="Salvar áudio" fields={[
+            { name: 'prefix', label: 'Prefixo padrão', required: true, defaultValue: global?.prefix ?? 'C' },
+            { name: 'startNumber', label: 'Número inicial', type: 'number', defaultValue: String(global?.start_number ?? 1) },
+            { name: 'displayFormat', label: 'Exibição do nome', kind: 'select', options: [['full','Nome completo'],['short','Nome abreviado']] },
+            { name: 'soundEnabled', label: 'Som habilitado', kind: 'select', options: [['true','Sim'],['false','Não']] },
+            { name: 'volume', label: 'Volume (0 a 1)', type: 'number', defaultValue: global?.volume ?? '0.8' },
+            { name: 'voiceName', label: 'Nome da voz do navegador', defaultValue: global?.voice_name ?? '' },
+            { name: 'speechRate', label: 'Velocidade (0.5 a 2)', type: 'number', defaultValue: global?.speech_rate ?? '1' },
+            { name: 'alertDelayMs', label: 'Intervalo entre alerta e voz (ms)', type: 'number', defaultValue: String(global?.alert_delay_ms ?? 1200) },
+            { name: 'repeatCount', label: 'Repetições do anúncio', type: 'number', defaultValue: String(global?.repeat_count ?? 2) },
+            { name: 'showRoom', label: 'Anunciar consultório', kind: 'checkbox' },
+          ]} />
+        </CardBody>
+      </Card>
+    </div>
+  );
+}

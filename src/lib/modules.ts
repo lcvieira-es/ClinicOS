@@ -124,6 +124,22 @@ export const modulePages: Record<string, ModulePageConfig> = {
       'Recursos de glosa e conciliação',
     ],
   },
+  chamador: {
+    slug: 'chamador',
+    moduleKey: 'clinic_chamador',
+    permission: 'clinic_chamador:view',
+    eyebrow: 'Operação',
+    title: 'Chamador',
+    description:
+      'Filas, senhas por unidade e especialidade, painéis públicos e chamada em tempo real.',
+    icon: 'bell-ring',
+    capabilities: [
+      'Senhas independentes por unidade e especialidade',
+      'Central de chamadas da recepção e do profissional',
+      'Painéis públicos com token individual',
+      'Alertas sonoros e anúncio em português brasileiro',
+    ],
+  },
   estoque: {
     slug: 'estoque',
     moduleKey: 'estoque',

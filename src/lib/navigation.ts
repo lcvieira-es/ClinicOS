@@ -21,6 +21,7 @@ export type NavIconName =
   | 'layers'
   | 'boxes'
   | 'file-badge'
+  | 'bell-ring'
   | 'home';
 
 export interface NavItem {
@@ -124,6 +125,16 @@ const clinicDefinitions: ClinicNavDefinition[] = [
     moduleKey: 'convenios',
     group: 'Gestão',
     groupOrder: 30,
+  },
+  {
+    key: 'chamador',
+    label: 'Chamador',
+    href: '/app/chamador',
+    icon: 'bell-ring',
+    permission: 'clinic_chamador:view',
+    moduleKey: 'clinic_chamador',
+    group: 'Operação',
+    groupOrder: 20,
   },
   {
     key: 'estoque',
