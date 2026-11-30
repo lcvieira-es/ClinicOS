@@ -6,7 +6,7 @@ export type ConfigAction = (formData: FormData) => Promise<void>;
 
 export type FieldConfig =
   | { name: string; label: string; type?: string; required?: boolean; defaultValue?: string; placeholder?: string; hint?: string; span?: 1 | 2; step?: string; min?: string; max?: string }
-  | { name: string; label: string; kind: 'select'; options: Array<[string, string]>; defaultValue?: string; span?: 1 | 2; hint?: string }
+  | { name: string; label: string; kind: 'select'; options: Array<[string, string]>; defaultValue?: string; span?: 1 | 2 }
   | { name: string; label: string; kind: 'textarea'; defaultValue?: string; span?: 1 | 2 }
   | { name: string; label: string; kind: 'checkbox'; span?: 1 | 2 };
 
@@ -29,7 +29,7 @@ export function ConfigForm({
         if ('kind' in f && f.kind === 'select') {
           return (
             <div key={f.name} className={span}>
-              <Field label={f.label} htmlFor={f.name} hint={f.hint}>
+              <Field label={f.label} htmlFor={f.name}>
                 <Select id={f.name} name={f.name} defaultValue={f.defaultValue ?? ''}>
                   {f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
                 </Select>
