@@ -5,7 +5,7 @@ import { Field, Input, Select, Textarea } from '@/components/ui/input';
 export type ConfigAction = (formData: FormData) => Promise<void>;
 
 export type FieldConfig =
-  | { name: string; label: string; type?: string; required?: boolean; defaultValue?: string; placeholder?: string; hint?: string; span?: 1 | 2 }
+  | { name: string; label: string; type?: string; required?: boolean; defaultValue?: string; placeholder?: string; hint?: string; span?: 1 | 2; step?: string; min?: string; max?: string }
   | { name: string; label: string; kind: 'select'; options: Array<[string, string]>; defaultValue?: string; span?: 1 | 2 }
   | { name: string; label: string; kind: 'textarea'; defaultValue?: string; span?: 1 | 2 }
   | { name: string; label: string; kind: 'checkbox'; span?: 1 | 2 };
@@ -63,6 +63,9 @@ export function ConfigForm({
                 required={f.required}
                 defaultValue={f.defaultValue}
                 placeholder={f.placeholder}
+                step={f.type === 'number' ? (f.step ?? 'any') : undefined}
+                min={f.min}
+                max={f.max}
               />
             </Field>
           </div>

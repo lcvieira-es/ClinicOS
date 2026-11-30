@@ -309,18 +309,32 @@ export async function completeTicketAction(formData: FormData) {
 }
 
 // --------------------------------------------------------------- Configurações
+const decimal = (label: string, min: number, max: number) =>
+  z.string().trim().optional().refine(
+    (v) => v === undefined || v === '' || (Number.isFinite(Number(v.replace(',', '.'))) &&
+      Number(v.replace(',', '.')) >= min && Number(v.replace(',', '.')) <= max),
+    `${label}: informe um número entre ${min} e ${max}.`,
+  );
+
+const integer = (label: string, min: number, max: number) =>
+  z.string().trim().optional().refine(
+    (v) => v === undefined || v === '' || (Number.isInteger(Number(v)) &&
+      Number(v) >= min && Number(v) <= max),
+    `${label}: informe um número inteiro entre ${min} e ${max}.`,
+  );
+
 const settingSchema = z.object({
   unitId: z.string().optional(),
   specialty: z.string().trim().optional(),
   prefix: z.string().trim().regex(/^[A-Z]{1,4}$/, 'Prefixo: 1 a 4 letras maiúsculas.'),
-  startNumber: z.string().optional(),
+  startNumber: integer('Número inicial', 0, 999999),
   displayFormat: z.string().optional(),
   soundEnabled: z.string().optional(),
-  volume: z.string().optional(),
-  voiceName: z.string().optional(),
-  speechRate: z.string().optional(),
-  alertDelayMs: z.string().optional(),
-  repeatCount: z.string().optional(),
+  volume: decimal('Volume', 0, 1),
+  voiceName: z.string().trim().max(120, 'Nome da voz muito longo.').optional(),
+  speechRate: decimal('Velocidade da voz', 0.5, 2),
+  alertDelayMs: integer('Intervalo do anúncio', 0, 10000),
+  repeatCount: integer('Repetições', 1, 5),
   showRoom: z.string().optional(),
 });
 
@@ -348,8 +362,9 @@ export async function saveQueueSettingAction(formData: FormData) {
          returning id`,
         [ctx.clinicId, clean(d.unitId), clean(d.specialty) ?? '', d.prefix,
           Number(d.startNumber ?? 1), clean(d.displayFormat) ?? 'full', d.showRoom === 'on',
-          d.soundEnabled !== 'false', Number(d.volume ?? 0.8), clean(d.voiceName),
-          Number(d.speechRate ?? 1), Number(d.alertDelayMs ?? 1200), Number(d.repeatCount ?? 2), ctx.userId],
+          d.soundEnabled !== 'false', Number((d.volume ?? '0.8').replace(',', '.')), clean(d.voiceName),
+          Number((d.speechRate ?? '1').replace(',', '.')), Number(d.alertDelayMs ?? 1200),
+          Number(d.repeatCount ?? 2), ctx.userId],
       );
       await audit(tx, ctx, 'save', 'queue_settings', rows[0].id, null, rows[0]);
     });

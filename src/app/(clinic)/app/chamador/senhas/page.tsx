@@ -57,13 +57,13 @@ export default async function SenhasPage({
             { name: 'unitId', label: 'Unidade', kind: 'select', options: [['', 'Todas as unidades'], ...rooms.map((r) => [r.id, `${r.name} (${r.type})`] as [string, string])] },
             { name: 'specialty', label: 'Especialidade', kind: 'select', options: [['', 'Todas as especialidades'], ...specialties.map((s) => [s, s] as [string, string])] },
             { name: 'prefix', label: 'Prefixo *', required: true, defaultValue: 'C' },
-            { name: 'startNumber', label: 'Número inicial', type: 'number', defaultValue: '1' },
+            { name: 'startNumber', label: 'Número inicial', type: 'number', defaultValue: '1', step: '1', min: '0' },
             { name: 'displayFormat', label: 'Exibição do nome', kind: 'select', options: [['full','Nome completo'],['short','Nome abreviado']] },
             { name: 'soundEnabled', label: 'Áudio habilitado', kind: 'select', options: [['true','Sim'],['false','Não']] },
-            { name: 'volume', label: 'Volume (0 a 1)', type: 'number', defaultValue: '0.8' },
-            { name: 'speechRate', label: 'Velocidade da voz (0.5 a 2)', type: 'number', defaultValue: '1' },
-            { name: 'alertDelayMs', label: 'Atraso do anúncio (ms)', type: 'number', defaultValue: '1200' },
-            { name: 'repeatCount', label: 'Repetições (1 a 5)', type: 'number', defaultValue: '2' },
+            { name: 'volume', label: 'Volume (0 a 1)', type: 'number', defaultValue: '0.8', step: '0.01', min: '0', max: '1' },
+            { name: 'speechRate', label: 'Velocidade da voz (0.5 a 2)', type: 'number', defaultValue: '1', step: '0.1', min: '0.5', max: '2' },
+            { name: 'alertDelayMs', label: 'Atraso do anúncio (ms)', type: 'number', defaultValue: '1200', step: '1', min: '0', max: '10000' },
+            { name: 'repeatCount', label: 'Repetições (1 a 5)', type: 'number', defaultValue: '2', step: '1', min: '1', max: '5' },
             { name: 'showRoom', label: 'Mostrar consultório', kind: 'checkbox' },
           ]} />
         </CardBody>

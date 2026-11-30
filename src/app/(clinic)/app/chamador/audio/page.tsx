@@ -38,11 +38,11 @@ export default async function AudioPage({
             { name: 'startNumber', label: 'Número inicial', type: 'number', defaultValue: String(global?.start_number ?? 1) },
             { name: 'displayFormat', label: 'Exibição do nome', kind: 'select', options: [['full','Nome completo'],['short','Nome abreviado']] },
             { name: 'soundEnabled', label: 'Som habilitado', kind: 'select', options: [['true','Sim'],['false','Não']] },
-            { name: 'volume', label: 'Volume (0 a 1)', type: 'number', defaultValue: global?.volume ?? '0.8' },
+            { name: 'volume', label: 'Volume (0 a 1)', type: 'number', defaultValue: global?.volume ?? '0.8', step: '0.01', min: '0', max: '1' },
             { name: 'voiceName', label: 'Nome da voz do navegador', defaultValue: global?.voice_name ?? '' },
-            { name: 'speechRate', label: 'Velocidade (0.5 a 2)', type: 'number', defaultValue: global?.speech_rate ?? '1' },
-            { name: 'alertDelayMs', label: 'Intervalo entre alerta e voz (ms)', type: 'number', defaultValue: String(global?.alert_delay_ms ?? 1200) },
-            { name: 'repeatCount', label: 'Repetições do anúncio', type: 'number', defaultValue: String(global?.repeat_count ?? 2) },
+            { name: 'speechRate', label: 'Velocidade (0.5 a 2)', type: 'number', defaultValue: global?.speech_rate ?? '1', step: '0.1', min: '0.5', max: '2' },
+            { name: 'alertDelayMs', label: 'Intervalo entre alerta e voz (ms)', type: 'number', defaultValue: String(global?.alert_delay_ms ?? 1200), step: '1', min: '0', max: '10000' },
+            { name: 'repeatCount', label: 'Repetições do anúncio', type: 'number', defaultValue: String(global?.repeat_count ?? 2), step: '1', min: '1', max: '5' },
             { name: 'showRoom', label: 'Anunciar consultório', kind: 'checkbox' },
           ]} />
         </CardBody>
