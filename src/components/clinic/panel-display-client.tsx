@@ -169,13 +169,6 @@ export function PainelDisplay({ token }: { token: string }) {
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={soundOn} onChange={(e) => setSoundOn(e.target.checked)} /> Som
           </label>
-          <label className="flex flex-1 items-center gap-2">
-            Volume
-            <input
-              type="range" min={0} max={1} step={0.05} value={volume}
-              onChange={(e) => setVolume(Number(e.target.value))} className="flex-1 accent-mint-400"
-            />
-          </label>
           <button type="button" onClick={() => setShowHistory((v) => !v)} className="underline">
             {showHistory ? 'Ocultar histórico' : 'Mostrar histórico'}
           </button>
@@ -185,14 +178,13 @@ export function PainelDisplay({ token }: { token: string }) {
       <main className="flex flex-1 flex-col items-center justify-center px-8 py-10 text-center">
         {data?.ticket ? (
           <>
-            <p className="text-[26px] uppercase tracking-[0.2em] text-mint-400">Senha atual</p>
+            <p className="text-[31px] font-bold uppercase tracking-[0.2em] text-mint-400">Senha atual</p>
             <p className="mt-2 font-mono text-[clamp(90px,18vw,260px)] font-black leading-none tracking-tight text-white">
               {data.ticket}
             </p>
-            <p className="mt-6 text-[clamp(30px,5vw,64px)] font-bold text-white">{displayName}</p>
+            <p className="mt-6 text-[clamp(35px,5vw,69px)] font-bold text-white">{displayName}</p>
             <div className="mt-4 flex flex-wrap justify-center gap-4 text-[clamp(18px,2.5vw,30px)] text-white/70">
               {data.room ? <span>Consultório <strong className="text-mint-400">{data.room}</strong></span> : null}
-              {data.specialty ? <span>{data.specialty}</span> : null}
             </div>
           </>
         ) : (
