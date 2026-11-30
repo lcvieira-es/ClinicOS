@@ -8,8 +8,7 @@ import { StatCard } from '@/components/ui/stat-card';
 import { Table, TableEmpty, TableShell, Td, Th } from '@/components/ui/table';
 import { Users, Bell, Activity, UserX } from 'lucide-react';
 import {
-  callPatientAction, recallPatientAction, confirmPresenceAction,
-  startServiceAction, noShowAction, cancelTicketAction, completeTicketAction,
+  callPatientAction, recallPatientAction, completeTicketAction,
 } from '@/lib/clinic/actions/chamador';
 
 export interface ChamadorTicket {
@@ -125,10 +124,6 @@ export function ChamadorLive({
                         <div className="flex flex-wrap gap-1">
                           {(t.status === 'waiting' || t.status === 'called') ? actionForm(callPatientAction, t, 'Chamar', 'primary') : null}
                           {t.status === 'called' ? actionForm(recallPatientAction, t, 'Repetir') : null}
-                          {t.status === 'called' ? actionForm(confirmPresenceAction, t, 'Presente') : null}
-                          {(t.status === 'called' || t.status === 'present') ? actionForm(startServiceAction, t, 'Iniciar', 'primary') : null}
-                          {(t.status === 'waiting' || t.status === 'called') ? actionForm(noShowAction, t, 'Faltou', 'danger') : null}
-                          {(t.status === 'waiting' || t.status === 'called') ? actionForm(cancelTicketAction, t, 'Cancelar', 'outline') : null}
                           {t.status === 'in_service' ? actionForm(completeTicketAction, t, 'Finalizar', 'primary') : null}
                         </div>
                       ) : <span className="text-[13px] text-ink-500">Somente leitura</span>}
