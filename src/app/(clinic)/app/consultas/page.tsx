@@ -8,6 +8,8 @@ import { AccessRestricted } from '@/components/feedback/access-restricted';
 import { getRangeAgenda } from '@/lib/clinic/agenda';
 import { listProfessionals } from '@/lib/clinic/professionals';
 import { transitionAppointmentAction } from '@/lib/clinic/actions/consultas';
+import { callPatientAction } from '@/lib/clinic/actions/chamador';
+import { withTenant } from '@/lib/db';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -44,6 +46,28 @@ export default async function ConsultasPage({
   const user = access.user;
   const canConsultas = access.permissions.has('consultas:create');
   const canCancel = access.permissions.has('agenda:delete');
+
+  // Botão de chamada: somente médicos, com módulo clinic_chamador licenciado
+  // e permissão de chamada — a action também valida tudo no servidor.
+  const canCallPatient =
+    access.role === 'doctor' && access.permissions.has('clinic_chamador:call');
+  const chamadorAtivo = canCallPatient
+    ? (
+        await withTenant(
+          { userId: user.id, clinicId: user.activeClinicId },
+          (tx) =>
+            tx.query<{ enabled: boolean }>(
+              `select exists (
+                 select 1 from clinic_modules cm join modules m on m.id = cm.module_id
+                where cm.clinic_id = $1 and m.key = 'clinic_chamador'
+                  and cm.enabled and m.is_active
+                  and (cm.expires_at is null or cm.expires_at > now())
+               ) as enabled`,
+              [user.activeClinicId],
+            ),
+        )
+      )[0]?.enabled === true
+    : false;
 
   const from = sp.de && /^\d{4}-\d{2}-\d{2}$/.test(sp.de) ? sp.de : isoToday();
   const to = sp.ate && /^\d{4}-\d{2}-\d{2}$/.test(sp.ate) ? sp.ate : from;
@@ -151,6 +175,18 @@ export default async function ConsultasPage({
                       >
                         Detalhes
                       </Link>
+                      {chamadorAtivo && appointment.status === 'aguardando' ? (
+                        <form action={callPatientAction}>
+                          <input type="hidden" name="appointmentId" value={appointment.id} />
+                          <input type="hidden" name="back" value="/app/consultas" />
+                          <button
+                            type="submit"
+                            className="rounded-lg bg-mint-400 px-2 py-1 text-[13px] font-semibold text-navy-950 transition hover:bg-mint-300"
+                          >
+                            Chamar paciente
+                          </button>
+                        </form>
+                      ) : null}
                       {canConsultas &&
                       (appointment.status === 'agendada' ||
                         appointment.status === 'confirmada') ? (
