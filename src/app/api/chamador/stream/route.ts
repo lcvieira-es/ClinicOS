@@ -4,7 +4,10 @@ import { getAuthenticatedSnapshot } from '@/lib/clinic/chamador';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
-export const maxDuration = 300;
+export const maxDuration = 60;
+
+const MAX_STREAM_MS = 55_000; // reconexão automática do cliente antes de atingir o limite
+const POLL_MS = 2500;
 
 /** SSE autenticado da central da recepção e da interface do profissional. */
 export async function GET(request: Request) {
@@ -16,33 +19,47 @@ export async function GET(request: Request) {
   const unitId = url.searchParams.get('unitId') || undefined;
   const ctx = { userId: user.id, clinicId: user.activeClinicId };
   const encoder = new TextEncoder();
-  let timer: ReturnType<typeof setInterval> | undefined;
-  let heartbeat: ReturnType<typeof setInterval> | undefined;
+
+  let poll: ReturnType<typeof setInterval> | undefined;
+  let lifetime: ReturnType<typeof setTimeout> | undefined;
   let closed = false;
 
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
+      const stop = () => {
+        if (closed) return;
+        closed = true;
+        if (poll) clearInterval(poll);
+        if (lifetime) clearTimeout(lifetime);
+        try { controller.close(); } catch { /* já fechado */ }
+      };
+
+      // Encerra imediatamente se o cliente desconectar (aba fechada/navegação).
+      request.signal.addEventListener('abort', stop, { once: true });
+      lifetime = setTimeout(stop, MAX_STREAM_MS);
+
       const push = async () => {
         if (closed) return;
         try {
           const snapshot = await getAuthenticatedSnapshot(ctx, unitId);
+          if (closed) return;
           controller.enqueue(encoder.encode(`event: snapshot\ndata: ${JSON.stringify(snapshot)}\n\n`));
-        } catch (error) {
-          controller.enqueue(encoder.encode(
-            `event: error\ndata: ${JSON.stringify({ message: 'Falha ao carregar fila.' })}\n\n`,
-          ));
+        } catch {
+          if (!closed) {
+            controller.enqueue(encoder.encode(
+              `event: error\ndata: {"message":"Falha ao carregar fila."}\n\n`,
+            ));
+          }
         }
       };
+
       await push();
-      timer = setInterval(push, 2500);
-      heartbeat = setInterval(() => {
-        if (!closed) controller.enqueue(encoder.encode(': keep-alive\n\n'));
-      }, 15000);
+      poll = setInterval(() => { void push(); }, POLL_MS);
     },
     cancel() {
       closed = true;
-      if (timer) clearInterval(timer);
-      if (heartbeat) clearInterval(heartbeat);
+      if (poll) clearInterval(poll);
+      if (lifetime) clearTimeout(lifetime);
     },
   });
 

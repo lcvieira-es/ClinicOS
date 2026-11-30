@@ -261,7 +261,24 @@ export async function getAuthenticatedSnapshot(
   lastCalls: CallItem[];
 }> {
   return withTenant(ctx, async (tx) => {
-    const units = await listAllowedUnits(ctx);
+    // Todas as consultas acontecem DENTRO desta transação: chamar listAllowedUnits
+    // ou listCalls aqui abriria withTenant aninhado e travaria o PGlite.
+    const units = await tx.query<{ id: string }>(
+      `select u.id
+         from clinic_units u
+        where u.clinic_id = $1
+          and (
+            exists (select 1 from membership_units mu
+                     where mu.clinic_id = $1 and mu.unit_id = u.id and mu.membership_id in (
+                       select m.id from clinic_memberships m
+                        where m.user_id = $2 and m.clinic_id = $1 and m.status = 'ativo'))
+            or not exists (select 1 from membership_units mu2
+                            where mu2.clinic_id = $1 and mu2.membership_id in (
+                              select m2.id from clinic_memberships m2
+                               where m2.user_id = $2 and m2.clinic_id = $1 and m2.status = 'ativo'))
+          )`,
+      [ctx.clinicId, ctx.userId],
+    );
     const allowed = units.map((u) => u.id);
     const scoped = unitId && allowed.includes(unitId) ? [unitId] : allowed;
     if (scoped.length === 0) {
@@ -281,7 +298,17 @@ export async function getAuthenticatedSnapshot(
       [ctx.clinicId, scoped],
     );
     const byStatus = Object.fromEntries(counts.map((r) => [r.status, Number(r.n)]));
-    const lastCalls = await listCalls(ctx, { limit: 10, ...(unitId ? { unitId } : {}) });
+    const lastCalls = await tx.query<CallItem>(
+      `select c.id, c.call_type, c.ticket_text, c.patient_name, c.room, c.specialty,
+              u.name as unit_name, us.full_name as called_by_name,
+              to_char(c.called_at at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI:SS') as called_at
+         from queue_calls c
+         join clinic_units u on u.id = c.unit_id
+         left join users us on us.id = c.called_by
+        where c.clinic_id = $1 ${unitId ? 'and c.unit_id = $3::uuid' : ''}
+        order by c.called_at desc limit $2`,
+      unitId ? [ctx.clinicId, 10, unitId] : [ctx.clinicId, 10],
+    );
     return {
       active: rows as unknown as TicketItem[],
       waiting: byStatus.waiting ?? 0,
