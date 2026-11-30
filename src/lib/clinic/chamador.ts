@@ -210,8 +210,8 @@ export async function getSettingFor(
 export interface PanelItem {
   id: string;
   name: string;
-  unit_id: string;
-  unit_name: string;
+  unit_id: string | null;
+  unit_name: string | null;
   specialty: string | null;
   active: boolean;
   display_format: string;
@@ -240,7 +240,7 @@ export async function listPanels(ctx: ChamadorCtx): Promise<PanelItem[]> {
               (select max(to_char(t.expires_at at time zone 'America/Sao_Paulo','DD/MM/YYYY HH24:MI'))
                  from queue_panel_tokens t where t.panel_id = p.id) as token_expires_at,
               coalesce((select bool_and(t.revoked_at is not null) from queue_panel_tokens t where t.panel_id = p.id), false) as token_revoked
-         from queue_panels p join clinic_units u on u.id = p.unit_id
+         from queue_panels p left join clinic_units u on u.id = p.unit_id
         where p.clinic_id = $1 and p.deleted_at is null
         order by u.name, p.name`,
       [ctx.clinicId],

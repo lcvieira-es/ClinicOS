@@ -48,7 +48,7 @@ export default async function PaineisPage({
           <TableShell><Table><thead><tr><Th>Painel</Th><Th>Unidade</Th><Th>Especialidade</Th><Th>Conexão</Th><Th>Token</Th><Th>Ações</Th></tr></thead><tbody>
             {panels.length === 0 ? <TableEmpty colSpan={6}>Nenhum painel cadastrado.</TableEmpty> : panels.map((p) => (
               <tr key={p.id}>
-                <Td className="font-semibold text-navy-900">{p.name}</Td><Td>{p.unit_name}</Td><Td>{p.specialty ?? 'Todas'}</Td>
+                <Td className="font-semibold text-navy-900">{p.name}</Td><Td>{p.unit_name ?? 'Todas as unidades'}</Td><Td>{p.specialty ?? 'Todas'}</Td>
                 <Td><Badge tone={online(p.last_seen_at) ? 'success' : 'neutral'} dot>{online(p.last_seen_at) ? 'Online' : 'Offline'}</Badge></Td>
                 <Td>{p.has_token ? (p.token_revoked ? 'Revogado' : `Expira ${p.token_expires_at ?? '—'}`) : 'Sem token'}</Td>
                 <Td>
@@ -70,7 +70,7 @@ export default async function PaineisPage({
         <CardBody>
           <ConfigForm action={savePanelAction} submitLabel="Cadastrar painel" fields={[
             { name: 'name', label: 'Nome do painel *', required: true },
-            { name: 'unitId', label: 'Unidade *', kind: 'select', options: [['', 'Selecione'], ...rooms.map((r) => [r.id, r.name] as [string, string])] },
+            { name: 'unitId', label: 'Unidade', kind: 'select', options: [['', 'Todas as unidades da clínica'], ...rooms.map((r) => [r.id, r.name] as [string, string])] },
             { name: 'specialty', label: 'Especialidade', kind: 'select', options: [['', 'Unidade inteira'], ...specialties.map((s) => [s, s] as [string, string])] },
             { name: 'location', label: 'Localização' },
             { name: 'displayFormat', label: 'Exibição do nome', kind: 'select', options: [['full','Nome completo'],['short','Nome abreviado']] },

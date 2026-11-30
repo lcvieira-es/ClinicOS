@@ -392,7 +392,7 @@ export async function createRoomAction(formData: FormData) {
 // --------------------------------------------------------------------- Painéis
 const panelSchema = z.object({
   name: z.string().trim().min(2, 'Nome do painel obrigatório.'),
-  unitId: z.string().regex(UUID, 'Unidade inválida.'),
+  unitId: z.string().regex(UUID, 'Unidade inválida.').or(z.literal('')),
   specialty: z.string().optional(),
   location: z.string().optional(),
   displayFormat: z.string().optional(),
@@ -407,7 +407,7 @@ const panelSchema = z.object({
 
 function panelParams(d: z.infer<typeof panelSchema>, clinicId: string, userId: string, id?: string) {
   const values = [
-    clinicId, d.unitId, clean(d.specialty), d.name, clean(d.location),
+    clinicId, clean(d.unitId), clean(d.specialty), d.name, clean(d.location),
     clean(d.displayFormat) ?? 'full', Number(d.showHistory ?? 5), d.soundEnabled !== 'false',
     Number(d.volume ?? 0.8), clean(d.voiceName), Number(d.speechRate ?? 1),
     Number(d.alertDelayMs ?? 1200), Number(d.repeatCount ?? 2), userId,
@@ -429,7 +429,7 @@ export async function savePanelAction(formData: FormData) {
       const values = panelParams(d, ctx.clinicId, ctx.userId, id ?? undefined);
       const rows = id
         ? await tx.query<{ id: string }>(
-            `update queue_panels set clinic_id=$1, unit_id=$2::uuid, specialty=$3, name=$4,
+            `update queue_panels set clinic_id=$1, unit_id=case when $2='' then null else $2::uuid end, specialty=$3, name=$4,
                location=$5, display_format=$6, show_history=$7, sound_enabled=$8, volume=$9,
                voice_name=$10, speech_rate=$11, alert_delay_ms=$12, repeat_count=$13,
                updated_at=now(), updated_by=$14::uuid
@@ -438,7 +438,7 @@ export async function savePanelAction(formData: FormData) {
             `insert into queue_panels
                (clinic_id, unit_id, specialty, name, location, display_format, show_history,
                 sound_enabled, volume, voice_name, speech_rate, alert_delay_ms, repeat_count, created_by)
-             values ($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::uuid)
+             values ($1,case when $2='' then null else $2::uuid end,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::uuid)
              returning id`, values);
       await audit(tx, ctx, id ? 'update' : 'create', 'queue_panels', rows[0].id, null, rows[0]);
     });
