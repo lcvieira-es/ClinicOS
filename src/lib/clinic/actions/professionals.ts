@@ -198,10 +198,10 @@ export async function createProfessionalAction(
           accessUserId = existing[0].id;
         } else {
           const hash = await hashPassword(accessPassword);
+          // SECURITY DEFINER: cria o usuário e devolve o id sem exigir uma
+          // policy de SELECT em `users` (o registro ainda não tem membership).
           const userRows = await tx.query<{ id: string }>(
-            `insert into users (email, password_hash, full_name, status, email_verified_at)
-             values ($1, $2, $3, 'ativo', now())
-             returning id`,
+            `select app_create_clinic_user($1, $2, $3) as id`,
             [accessEmail.toLowerCase(), hash, data.fullName],
           );
           accessUserId = userRows[0]?.id;
