@@ -5,6 +5,7 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableEmpty, TableShell, Td, Th } from '@/components/ui/table';
 import { ConfigForm } from '@/components/clinic/config-form';
+import { PanelVideoUpload } from '@/components/clinic/panel-video-upload';
 import {
   savePanelAction, togglePanelAction, deletePanelAction,
   generatePanelTokenAction, revokePanelTokenAction,
@@ -45,10 +46,11 @@ export default async function PaineisPage({
       <Card>
         <CardHeader title="Painéis cadastrados" description={`${panels.length} painel(is)`} />
         <CardBody>
-          <TableShell><Table><thead><tr><Th>Painel</Th><Th>Unidade</Th><Th>Especialidade</Th><Th>Conexão</Th><Th>Token</Th><Th>Ações</Th></tr></thead><tbody>
-            {panels.length === 0 ? <TableEmpty colSpan={6}>Nenhum painel cadastrado.</TableEmpty> : panels.map((p) => (
+          <TableShell><Table><thead><tr><Th>Painel</Th><Th>Unidade</Th><Th>Especialidade</Th><Th>Vídeo</Th><Th>Conexão</Th><Th>Token</Th><Th>Ações</Th></tr></thead><tbody>
+            {panels.length === 0 ? <TableEmpty colSpan={7}>Nenhum painel cadastrado.</TableEmpty> : panels.map((p) => (
               <tr key={p.id}>
                 <Td className="font-semibold text-navy-900">{p.name}</Td><Td>{p.unit_name ?? 'Todas as unidades'}</Td><Td>{p.specialty ?? 'Todas'}</Td>
+                <Td>{p.video_source === 'link' ? (p.video_url ?? 'Link') : p.video_source === 'arquivo' ? (p.video_file_name ?? 'Arquivo') : '—'}</Td>
                 <Td><Badge tone={online(p.last_seen_at) ? 'success' : 'neutral'} dot>{online(p.last_seen_at) ? 'Online' : 'Offline'}</Badge></Td>
                 <Td>{p.has_token ? (p.token_revoked ? 'Revogado' : `Expira ${p.token_expires_at ?? '—'}`) : 'Sem token'}</Td>
                 <Td>
@@ -58,6 +60,7 @@ export default async function PaineisPage({
                     {p.has_token && !p.token_revoked ? <form action={revokePanelTokenAction}><input type="hidden" name="panelId" value={p.id} /><button type="submit" className="text-[15px] font-bold text-danger hover:underline">Revogar</button></form> : null}
                     <form action={deletePanelAction}><input type="hidden" name="id" value={p.id} /><button type="submit" className="text-[15px] font-bold text-danger hover:underline">Excluir</button></form>
                   </div>
+                  <div className="sm:col-span-7"><PanelVideoUpload panelId={p.id} /></div>
                 </Td>
               </tr>
             ))}
@@ -80,6 +83,9 @@ export default async function PaineisPage({
             { name: 'speechRate', label: 'Velocidade da voz', type: 'number', defaultValue: '1' },
             { name: 'alertDelayMs', label: 'Atraso do anúncio (ms)', type: 'number', defaultValue: '1200' },
             { name: 'repeatCount', label: 'Repetições', type: 'number', defaultValue: '2' },
+            { name: 'videoSource', label: 'Vídeo institucional', kind: 'select', options: [['nenhum','Sem vídeo'],['link','Link externo (YouTube/Vimeo/URL)'],['arquivo','Arquivo de vídeo enviado']] },
+            { name: 'videoUrl', label: 'URL do vídeo', placeholder: 'https://...', hint: 'Usado quando a origem for Link externo', span: 2 },
+            { name: 'spotlightSeconds', label: 'Duração do destaque da chamada (3 a 120 s)', type: 'number', defaultValue: '21', step: '1', min: '3', max: '120', hint: 'Ao chamar, o vídeo pausa e a senha aparece em tela cheia por esse tempo' },
           ]} />
         </CardBody>
       </Card>

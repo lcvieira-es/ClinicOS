@@ -418,14 +418,21 @@ const panelSchema = z.object({
   speechRate: z.string().optional(),
   alertDelayMs: z.string().optional(),
   repeatCount: z.string().optional(),
+  videoSource: z.string().optional(),
+  videoUrl: z.string().trim().max(1000, 'URL muito longa.').optional(),
+  spotlightSeconds: z.string().optional(),
 });
 
 function panelParams(d: z.infer<typeof panelSchema>, clinicId: string, userId: string, id?: string) {
+  const source = ['nenhum', 'link', 'arquivo'].includes(d.videoSource ?? '') ? d.videoSource! : 'nenhum';
+  let url = clean(d.videoUrl);
+  if (source === 'link' && url && !/^https?:\/\//i.test(url)) url = `https://${url}`;
   const values = [
     clinicId, clean(d.unitId), clean(d.specialty), d.name, clean(d.location),
     clean(d.displayFormat) ?? 'full', Number(d.showHistory ?? 5), d.soundEnabled !== 'false',
     Number(d.volume ?? 0.8), clean(d.voiceName), Number(d.speechRate ?? 1),
     Number(d.alertDelayMs ?? 1200), Number(d.repeatCount ?? 2), userId,
+    source, url, Number(d.spotlightSeconds ?? 21),
   ];
   if (id) values.push(id);
   return values;
@@ -447,18 +454,23 @@ export async function savePanelAction(formData: FormData) {
             `update queue_panels set clinic_id=$1, unit_id=case when $2='' then null else $2::uuid end, specialty=$3, name=$4,
                location=$5, display_format=$6, show_history=$7, sound_enabled=$8, volume=$9,
                voice_name=$10, speech_rate=$11, alert_delay_ms=$12, repeat_count=$13,
+               video_source=$16, video_url=case when $16='arquivo' then video_url else $17 end,
+               spotlight_seconds=$18,
                updated_at=now(), updated_by=$14::uuid
              where id=$15::uuid and clinic_id=$1 returning id`, values)
         : await tx.query<{ id: string }>(
             `insert into queue_panels
                (clinic_id, unit_id, specialty, name, location, display_format, show_history,
-                sound_enabled, volume, voice_name, speech_rate, alert_delay_ms, repeat_count, created_by)
-             values ($1,case when $2='' then null else $2::uuid end,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::uuid)
-             returning id`, values);
+                sound_enabled, volume, voice_name, speech_rate, alert_delay_ms, repeat_count, video_source, video_url, spotlight_seconds, created_by)
+             values ($1,case when $2='' then null else $2::uuid end,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::uuid)
+             returning id`, values.slice(0, 13).concat([values[14], values[15], values[16], values[13]]));
       await audit(tx, ctx, id ? 'update' : 'create', 'queue_panels', rows[0].id, null, rows[0]);
     });
     ok(id ? 'Painel atualizado.' : 'Painel cadastrado.', `${BACK}/paineis`);
-  } catch (error) { fail(error, `${BACK}/paineis`); }
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    fail(error, `${BACK}/paineis`);
+  }
 }
 
 export async function togglePanelAction(formData: FormData) {

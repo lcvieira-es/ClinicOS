@@ -222,6 +222,11 @@ export interface PanelItem {
   alert_delay_ms: number;
   repeat_count: number;
   show_history: number;
+  video_source: string;
+  video_url: string | null;
+  video_file_name: string | null;
+  video_has_content: boolean;
+  spotlight_seconds: number;
   last_seen_at: string | null;
   has_token: boolean;
   token_expires_at: string | null;
@@ -234,7 +239,7 @@ export async function listPanels(ctx: ChamadorCtx): Promise<PanelItem[]> {
       `select p.id, p.name, p.unit_id, u.name as unit_name, p.specialty, p.active,
               p.display_format, p.sound_enabled, p.volume::text as volume,
               p.voice_name, p.speech_rate::text as speech_rate, p.alert_delay_ms,
-              p.repeat_count, p.show_history,
+              p.repeat_count, p.show_history, p.video_source, p.video_url, p.video_file_name, (p.video_content is not null) as video_has_content, p.spotlight_seconds,
               to_char(p.last_seen_at at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI:SS') as last_seen_at,
               exists (select 1 from queue_panel_tokens t where t.panel_id = p.id) as has_token,
               (select max(to_char(t.expires_at at time zone 'America/Sao_Paulo','DD/MM/YYYY HH24:MI'))

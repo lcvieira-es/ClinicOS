@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
 
 interface Snapshot {
   clinic: string;
@@ -17,14 +17,14 @@ interface Snapshot {
   room: string | null;
   specialty: string | null;
   history: Array<{ ticket: string; patient: string; room: string | null; at: string }>;
+  videoSource: string;
+  videoUrl: string | null;
+  videoFileName: string | null;
+  panelId: string;
+  spotlightSeconds: number;
   serverTime: string;
 }
 
-/**
- * Painel público em tela cheia.
- * Áudio: Web Audio API (alerta) + SpeechSynthesis (anúncio em pt-BR), em fila,
- * com ativação manual para navegadores que bloqueiam reprodução automática.
- */
 export function PainelDisplay({ token }: { token: string }) {
   const [data, setData] = useState<Snapshot | null>(null);
   const [connected, setConnected] = useState(false);
@@ -32,6 +32,9 @@ export function PainelDisplay({ token }: { token: string }) {
   const [soundOn, setSoundOn] = useState(true);
   const [volume, setVolume] = useState(0.8);
   const [showHistory, setShowHistory] = useState(true);
+  const [spotlight, setSpotlight] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const lastAnnounced = useRef<string>('');
   const audioCtx = useRef<AudioContext | null>(null);
   const queue = useRef<string[]>([]);
@@ -86,15 +89,43 @@ export function PainelDisplay({ token }: { token: string }) {
     const spokenNumber = snapshot.ticket.split('').join(' ');
     const room = snapshot.room ? `Dirija-se ao consultório ${snapshot.room}. ` : '';
     const text = `Atenção! Senha ${spokenNumber}. ${snapshot.patient}. ${room}`;
-    alertBeep();
+
+    // Pausa/muta o vídeo e mostra a chamada em tela cheia pelo tempo configurado.
+    const video = videoRef.current;
+    if (video) { video.pause(); video.muted = true; }
+    if (iframeRef.current?.contentWindow) {
+      iframeRef.current.contentWindow.postMessage(
+        '{"event":"command","func":"pauseVideo","args":""}', '*',
+      );
+      iframeRef.current.contentWindow.postMessage(
+        '{"event":"command","func":"mute","args":""}', '*',
+      );
+    }
+    setSpotlight(true);
+    const seconds = Math.min(Math.max(snapshot.spotlightSeconds ?? 21, 3), 120);
     const timer = setTimeout(() => {
+      setSpotlight(false);
+      const v = videoRef.current;
+      if (v) { v.muted = false; void v.play().catch(() => {}); }
+      if (iframeRef.current?.contentWindow) {
+        iframeRef.current.contentWindow.postMessage(
+          '{"event":"command","func":"unMute","args":""}', '*',
+        );
+        iframeRef.current.contentWindow.postMessage(
+          '{"event":"command","func":"playVideo","args":""}', '*',
+        );
+      }
+    }, seconds * 1000);
+
+    if (audioReady && soundOn) alertBeep();
+    const audioTimer = setTimeout(() => {
+      if (!audioReady || !soundOn) return;
       for (let i = 0; i < Math.min(snapshot.repeatCount, 5); i++) speak(text);
     }, Math.min(snapshot.alertDelayMs, 10000));
-    return () => clearTimeout(timer);
-  }, [alertBeep, speak]);
+    return () => { clearTimeout(timer); clearTimeout(audioTimer); };
+  }, [alertBeep, audioReady, soundOn, speak]);
 
   useEffect(() => {
-    // expired token: log out
     let cleanup: (() => void) | undefined;
     const source = new EventSource(`/api/chamador/panel/${encodeURIComponent(token)}`);
     source.addEventListener('snapshot', (event) => {
@@ -104,7 +135,7 @@ export function PainelDisplay({ token }: { token: string }) {
         setConnected(true);
         setSoundOn(snap.soundEnabled);
         setVolume(snap.volume);
-        if (audioReady) cleanup = announce(snap);
+        cleanup = announce(snap);
       } catch { /* ignora */ }
     });
     source.addEventListener('error', (event) => {
@@ -113,7 +144,7 @@ export function PainelDisplay({ token }: { token: string }) {
     });
     source.onerror = () => setConnected(false);
     return () => { source.close(); cleanup?.(); };
-  }, [token, audioReady, announce]);
+  }, [token, announce]);
 
   const activateAudio = () => {
     try {
@@ -147,8 +178,8 @@ export function PainelDisplay({ token }: { token: string }) {
         <div className="flex items-center gap-4">
           <Badge status={connected ? 'conectado' : 'desconectado'} />
           <div className="text-right">
-            <p className="font-mono text-[22px] font-bold">{data?.serverTime ?? '--/--/---- --:--:--'}</p>
-            <p className="text-[13px] text-white/50">A Evolução inteligente na gestão de clínicas.</p>
+            <p className="font-mono text-[26px] font-bold">{data?.serverTime ?? '--/--/---- --:--'}</p>
+            <p className="text-[16px] text-white/50">A Evolução inteligente na gestão de clínicas.</p>
           </div>
         </div>
       </header>
@@ -175,43 +206,93 @@ export function PainelDisplay({ token }: { token: string }) {
         </div>
       )}
 
-      <main className="flex flex-1 flex-col items-center justify-center px-8 py-10 text-center">
-        {data?.ticket ? (
-          <>
-            <p className="text-[31px] font-bold uppercase tracking-[0.2em] text-mint-400">Senha atual</p>
-            <p className="mt-2 font-mono text-[clamp(90px,18vw,260px)] font-black leading-none tracking-tight text-white">
-              {data.ticket}
-            </p>
-            <p className="mt-6 text-[clamp(35px,5vw,69px)] font-bold text-white">{displayName}</p>
-            <div className="mt-4 flex flex-wrap justify-center gap-4 text-[clamp(18px,2.5vw,30px)] text-white/70">
-              {data.room ? <span>Consultório <strong className="text-mint-400">{data.room}</strong></span> : null}
+      <main className="flex flex-1 flex-col lg:flex-row lg:min-h-0">
+        <section className="relative flex min-h-[38vh] w-full flex-col items-center justify-center overflow-hidden border-b border-white/10 p-4 lg:min-h-0 lg:w-[70%] lg:border-b-0 lg:border-r lg:p-6">
+          {data?.videoSource === 'link' && data.videoUrl ? (
+            <iframe
+              src={data.videoUrl.includes('?') ? `${data.videoUrl}&enablejsapi=1` : `${data.videoUrl}?enablejsapi=1`}
+              title="Vídeo institucional"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+              ref={iframeRef}
+              referrerPolicy="strict-origin-when-cross-origin"
+              className="h-full min-h-[240px] w-full rounded-2xl border border-white/10 lg:absolute lg:inset-0 lg:h-full lg:min-h-0 lg:rounded-none lg:border-0"
+            />
+          ) : data?.videoSource === 'arquivo' && data.videoFileName && data.panelId ? (
+            <VideoFile ref={videoRef} panelId={data.panelId} token={token} fileName={data.videoFileName} />
+          ) : (
+            <div className="flex h-full w-full flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] text-center">
+              <p className="text-[clamp(18px,2vw,30px)] font-semibold text-white/60">Vídeo institucional</p>
+              <p className="mt-2 text-[14px] text-white/35">Configure o vídeo na tela de painéis do Chamador.</p>
             </div>
-          </>
-        ) : (
-          <>
-            <p className="text-[clamp(28px,4vw,54px)] font-bold text-white/80">Aguardando próxima chamada</p>
-            <p className="mt-3 text-[18px] text-white/40">As chamadas aparecerão automaticamente neste painel.</p>
-          </>
-        )}
+          )}
+        </section>
+
+        <aside className="flex w-full flex-col gap-3 p-4 lg:w-[30%] lg:p-6">
+          <p className="text-[clamp(18px,1.6vw,28px)] font-bold uppercase tracking-[0.12em] text-white/60">Chamadas</p>
+
+          {data?.ticket ? (
+            <div className="shrink-0 rounded-2xl bg-mint-400 p-4 text-navy-900 shadow-[0_8px_30px_-10px_rgba(15,252,190,0.8)]">
+              <p className="text-[clamp(14px,1.1vw,20px)] font-bold uppercase tracking-widest">Senha atual</p>
+              <p className="mt-1 font-mono text-[clamp(40px,5vw,90px)] font-black leading-none tracking-tight">{data.ticket}</p>
+              <p className="mt-2 truncate text-[clamp(18px,1.8vw,32px)] font-bold">{displayName}</p>
+              {data.room ? <p className="mt-1 text-[clamp(14px,1.1vw,20px)]">{data.room}</p> : null}
+            </div>
+          ) : (
+            <div className="shrink-0 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-center text-white/50">
+              Aguardando próxima chamada
+            </div>
+          )}
+
+          {showHistory && data?.history?.length ? (
+            <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+              <p className="text-[clamp(13px,1vw,18px)] uppercase tracking-widest text-white/40">Últimas chamadas</p>
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
+                {data.history.slice(0, 3).map((c, i) => (
+                  <div key={i} className="flex min-h-[46px] flex-1 flex-col justify-center rounded-xl bg-navy-900 px-3 py-2 text-white ring-1 ring-white/10">
+                    <p className="truncate font-mono text-[clamp(16px,1.4vw,26px)] font-bold text-white">{c.ticket}</p>
+                    <p className="truncate text-[clamp(12px,1vw,18px)] text-white/80">{c.patient}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ) : null}
+        </aside>
       </main>
 
-      {showHistory && data?.history?.length ? (
-        <footer className="border-t border-white/10 bg-white/[0.03] px-8 py-5">
-          <p className="mb-3 text-[14px] uppercase tracking-[0.16em] text-white/40">Últimas chamadas</p>
-          <div className="flex flex-wrap justify-center gap-3">
-            {data.history.slice(0, 8).map((c, i) => (
-              <div key={i} className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-left">
-                <p className="font-mono text-[20px] font-bold text-mint-400">{c.ticket}</p>
-                <p className="text-[15px] text-white/80">{c.patient}</p>
-                <p className="text-[13px] text-white/40">{c.room ?? '—'} · {c.at}</p>
-              </div>
-            ))}
-          </div>
-        </footer>
+      {spotlight && data?.ticket ? (
+        <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-navy-950 px-6 text-center" role="status" aria-live="assertive">
+          <p className="text-[clamp(28px,4vw,64px)] font-bold uppercase tracking-[0.18em] text-mint-400">Senha atual</p>
+          <p className="mt-4 font-mono text-[clamp(120px,26vw,380px)] font-black leading-none tracking-tight text-white">{data.ticket}</p>
+          <p className="mt-6 text-[clamp(40px,7vw,120px)] font-bold text-white">{displayName}</p>
+          {data.room ? (
+            <p className="mt-4 text-[clamp(22px,3vw,48px)] text-white/70">Consultório <strong className="text-mint-400">{data.room}</strong></p>
+          ) : null}
+        </div>
       ) : null}
     </div>
   );
 }
+
+const VideoFile = forwardRef<HTMLVideoElement, { panelId: string; token: string; fileName: string }>(
+  function VideoFile({ panelId, token, fileName }, ref) {
+  const src = `/api/chamador/video/${panelId}?token=${encodeURIComponent(token)}`;
+  return (
+    <video
+      ref={ref}
+      key={src}
+      src={src}
+      title={fileName}
+      controls
+      autoPlay
+      muted
+      loop
+      playsInline
+      className="h-full min-h-[240px] w-full rounded-2xl border border-white/10 object-contain lg:absolute lg:inset-0 lg:h-full lg:min-h-0 lg:rounded-none lg:border-0"
+    />
+  );
+  },
+);
 
 function Badge({ status, children }: { status: string; children?: React.ReactNode }) {
   return (
