@@ -120,7 +120,10 @@ export async function listRooms(ctx: ChamadorCtx): Promise<Array<{ id: string; n
 export async function listSpecialties(ctx: ChamadorCtx): Promise<string[]> {
   const rows = await withTenant(ctx, (tx) =>
     tx.query<{ specialty: string }>(
-      `select distinct unnest(specialties) as specialty
+      `select distinct name as specialty from queue_specialties
+        where clinic_id = $1 and active
+        union
+       select distinct unnest(specialties) as specialty
          from professionals where clinic_id = $1 and status = 'ativo'
         union
        select distinct specialty from queue_settings
@@ -130,6 +133,83 @@ export async function listSpecialties(ctx: ChamadorCtx): Promise<string[]> {
     ),
   );
   return rows.map((r) => r.specialty);
+}
+
+export interface SpecialtyItem {
+  id: string;
+  name: string;
+  content: string | null;
+  active: boolean;
+  prefix: string | null;
+  origin: string;
+  professional_count: number;
+  professionals: string[];
+}
+
+/** Catálogo de especialidades do chamador, com conteúdo e origem. */
+export async function listSpecialtyItems(ctx: ChamadorCtx): Promise<SpecialtyItem[]> {
+  return withTenant(ctx, (tx) =>
+    tx.query<SpecialtyItem>(
+      `select sp.id, sp.name, sp.content, sp.active,
+              (select s.prefix from queue_settings s
+                where s.clinic_id = sp.clinic_id and s.specialty = sp.name
+                  and s.deleted_at is null
+                order by (s.unit_id is null) desc, s.updated_at desc limit 1) as prefix,
+              case
+                when exists (select 1 from queue_settings s
+                  where s.clinic_id = sp.clinic_id and s.specialty = sp.name and s.deleted_at is null)
+                  and exists (select 1 from professionals p
+                    where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties))
+                then 'Configuração + profissionais'
+                when exists (select 1 from queue_settings s
+                  where s.clinic_id = sp.clinic_id and s.specialty = sp.name and s.deleted_at is null)
+                then 'Configuração de senhas'
+                when exists (select 1 from professionals p
+                  where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties))
+                then 'Profissionais'
+                else 'Cadastro manual'
+              end as origin,
+              (select count(*)::int from professionals p
+                where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties)) as professional_count,
+              coalesce((
+                select array_agg(p.full_name order by p.full_name)
+                  from professionals p
+                 where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties)
+              ), '{}'::text[]) as professionals
+         from queue_specialties sp
+        where sp.clinic_id = $1
+        order by sp.name`,
+      [ctx.clinicId],
+    ),
+  );
+}
+
+export async function getSpecialtyItem(
+  ctx: ChamadorCtx,
+  id: string,
+): Promise<SpecialtyItem | null> {
+  const rows = await withTenant(ctx, (tx) =>
+    tx.query<SpecialtyItem>(
+      `select sp.id, sp.name, sp.content, sp.active,
+              (select s.prefix from queue_settings s
+                where s.clinic_id = sp.clinic_id and s.specialty = sp.name
+                  and s.deleted_at is null
+                order by (s.unit_id is null) desc, s.updated_at desc limit 1) as prefix,
+              (select count(*)::int from professionals p
+                where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties)) as professional_count,
+              coalesce((
+                select array_agg(p.full_name order by p.full_name)
+                  from professionals p
+                 where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties)
+              ), '{}'::text[]) as professionals,
+              'Cadastro' as origin
+         from queue_specialties sp
+        where sp.clinic_id = $1 and sp.id = $2::uuid
+        limit 1`,
+      [ctx.clinicId, id],
+    ),
+  );
+  return rows[0] ?? null;
 }
 
 export async function listCalls(

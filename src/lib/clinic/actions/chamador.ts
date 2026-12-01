@@ -540,3 +540,71 @@ export async function revokePanelTokenAction(formData: FormData) {
     ok('Acesso revogado.', `${BACK}/paineis`);
   } catch (error) { fail(error, `${BACK}/paineis`); }
 }
+
+// --------------------------------------------------------------- Especialidades
+const specialtySchema = z.object({
+  id: z.string().optional(),
+  name: z.string().trim().min(2, 'Nome da especialidade obrigatório.').max(120, 'Nome muito longo.'),
+  content: z.string().trim().max(4000, 'Conteúdo muito longo (máximo 4000 caracteres).').optional(),
+});
+
+/** Cria ou atualiza uma especialidade (nome + conteúdo). */
+export async function saveSpecialtyAction(formData: FormData) {
+  const back = `${BACK}/especialidades`;
+  const access = await guardAction('chamador', 'clinic_chamador:manage', back);
+  const parsed = specialtySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    fail(new ActionError(parsed.error.issues[0]?.message ?? 'Dados inválidos.'), back);
+  }
+  const d = parsed.data;
+  const id = clean(d.id);
+  if (id && !isUuid(id)) fail(new ActionError('Especialidade inválida.'), back);
+  const ctx = { userId: access.user.id, clinicId: access.user.activeClinicId };
+  try {
+    await withTenant(ctx, async (tx) => {
+      if (id) {
+        const before = await tx.query(
+          `select id, name, content from queue_specialties where id=$1::uuid and clinic_id=$2`,
+          [id, ctx.clinicId],
+        );
+        if (before.length === 0) throw new ActionError('Especialidade não encontrada.');
+        await tx.query(
+          `update queue_specialties
+              set name=$3, content=$4, active=true, updated_at=now(), updated_by=$5::uuid
+            where id=$1::uuid and clinic_id=$2`,
+          [id, ctx.clinicId, d.name, clean(d.content), ctx.userId],
+        );
+        await audit(tx, ctx, 'update', 'queue_specialties', id, before[0], { name: d.name, content: clean(d.content) });
+      } else {
+        const rows = await tx.query<{ id: string }>(
+          `insert into queue_specialties (clinic_id, name, content, created_by)
+           values ($1,$2,$3,$4::uuid) returning id`,
+          [ctx.clinicId, d.name, clean(d.content), ctx.userId],
+        );
+        await audit(tx, ctx, 'insert', 'queue_specialties', rows[0].id, null, { name: d.name, content: clean(d.content) });
+      }
+    });
+    ok(id ? 'Especialidade atualizada.' : 'Especialidade cadastrada.', back);
+  } catch (error) { fail(error, back); }
+}
+
+/** Exclui a especialidade do catálogo permanentemente (tenant-scoped). */
+export async function deleteSpecialtyAction(formData: FormData) {
+  const back = `${BACK}/especialidades`;
+  const access = await guardAction('chamador', 'clinic_chamador:manage', back);
+  const id = String(formData.get('id') ?? '');
+  if (!isUuid(id)) fail(new ActionError('Especialidade inválida.'), back);
+  const ctx = { userId: access.user.id, clinicId: access.user.activeClinicId };
+  try {
+    await withTenant(ctx, async (tx) => {
+      const before = await tx.query(
+        `select id, name, content from queue_specialties where id=$1::uuid and clinic_id=$2`,
+        [id, ctx.clinicId],
+      );
+      if (before.length === 0) throw new ActionError('Especialidade não encontrada.');
+      await tx.query(`delete from queue_specialties where id=$1::uuid and clinic_id=$2`, [id, ctx.clinicId]);
+      await audit(tx, ctx, 'delete', 'queue_specialties', id, before[0], null);
+    });
+    ok('Especialidade excluída.', back);
+  } catch (error) { fail(error, back); }
+}

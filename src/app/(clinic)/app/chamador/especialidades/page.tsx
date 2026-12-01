@@ -1,49 +1,110 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Building, ListChecks } from 'lucide-react';
+import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
+import { ButtonLink } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableEmpty, TableShell, Td, Th } from '@/components/ui/table';
+import { DeleteConfirm } from '@/components/clinic/delete-confirm';
+import { deleteSpecialtyAction } from '@/lib/clinic/actions/chamador';
 import { requireModule } from '@/lib/clinic/module-guard';
 import { AccessRestricted } from '@/components/feedback/access-restricted';
-import { listSpecialties, listSettings } from '@/lib/clinic/chamador';
+import { listSpecialtyItems } from '@/lib/clinic/chamador';
 
 export const metadata: Metadata = { title: 'Especialidades · Chamador · ClinicOS' };
 
-export default async function EspecialidadesPage() {
+const btn = 'inline-flex items-center justify-center rounded-lg border px-3 py-1.5 text-[13px] font-semibold transition';
+
+export default async function EspecialidadesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ msg?: string; erro?: string }>;
+}) {
   const access = await requireModule('chamador');
   if (!access.allowed) return <AccessRestricted homeHref="/app/painel" homeLabel="Voltar ao painel" />;
+  const canManage = access.permissions.has('clinic_chamador:manage');
+  const sp = await searchParams;
   const ctx = { userId: access.user.id, clinicId: access.user.activeClinicId };
-  const [specialties, settings] = await Promise.all([listSpecialties(ctx), listSettings(ctx)]);
+  const specialties = await listSpecialtyItems(ctx);
 
   return (
     <div className="animate-fade space-y-5">
       <PageHeader
         eyebrow="Chamador"
         title="Especialidades"
-        description="Numeração independente por especialidade dentro de cada unidade."
-        actions={<Link href="/app/chamador/senhas" className="inline-flex items-center gap-2 rounded-xl bg-navy-900 px-4 py-2 text-[15px] font-bold text-white"><ListChecks className="h-4 w-4" /> Configurar prefixos</Link>}
+        description="Conteúdo, prefixo e origem de cada especialidade utilizada nas senhas."
+        actions={canManage ? (
+          <ButtonLink href="/app/chamador/especialidades/novo" size="sm">Nova especialidade</ButtonLink>
+        ) : null}
       />
+      {sp.msg ? <Alert variant="success">{decodeURIComponent(sp.msg)}</Alert> : null}
+      {sp.erro ? <Alert variant="danger">{decodeURIComponent(sp.erro)}</Alert> : null}
+
       <Card>
-        <CardHeader title="Especialidades em uso" description={`${specialties.length} especialidade(s) identificadas nos profissionais e configurações`} />
+        <CardHeader
+          title="Especialidades cadastradas"
+          description={`${specialties.length} especialidade(s) no catálogo da clínica`}
+        />
         <CardBody>
-          <TableShell><Table><thead><tr><Th>Especialidade</Th><Th>Prefixo configurado</Th><Th>Origem</Th></tr></thead><tbody>
-            {specialties.length === 0 ? <TableEmpty colSpan={3}>Nenhuma especialidade encontrada. Cadastre especialidades no perfil dos profissionais.</TableEmpty> : specialties.map((s) => {
-              const setting = settings.find((x) => x.specialty === s);
-              return (
-                <tr key={s}>
-                  <Td className="font-semibold text-navy-900">{s}</Td>
-                  <Td className="font-mono font-bold">{setting?.prefix ?? 'C (padrão)'}</Td>
-                  <Td>{setting ? 'Configuração + profissionais' : 'Profissionais'}</Td>
+          <TableShell><Table>
+            <thead><tr>
+              <Th>Especialidade</Th><Th>Conteúdo</Th><Th>Prefixo</Th><Th>Origem</Th><Th>Ações</Th>
+            </tr></thead>
+            <tbody>
+              {specialties.length === 0 ? (
+                <TableEmpty colSpan={5}>
+                  Nenhuma especialidade cadastrada. Clique em &quot;Nova especialidade&quot; para começar.
+                </TableEmpty>
+              ) : specialties.map((s) => (
+                <tr key={s.id}>
+                  <Td className="font-semibold text-navy-900">{s.name}</Td>
+                  <Td className="max-w-[320px] text-[14px] text-ink-600">
+                    {s.content ? (
+                      <span className="line-clamp-2">{s.content}</span>
+                    ) : (
+                      <span className="text-ink-400">Sem conteúdo cadastrado</span>
+                    )}
+                  </Td>
+                  <Td className="font-mono font-bold">{s.prefix ?? 'C (padrão)'}</Td>
+                  <Td><Badge tone="neutral">{s.origin}</Badge></Td>
+                  <Td>
+                    <div className="flex items-center gap-2">
+                      <Link
+                        href={`/app/chamador/especialidades/${s.id}`}
+                        className={`${btn} border-line bg-white text-navy-900 hover:bg-sky-25`}
+                      >
+                        Detalhes
+                      </Link>
+                      {canManage ? (
+                        <>
+                          <Link
+                            href={`/app/chamador/especialidades/${s.id}/editar`}
+                            className={`${btn} border-line bg-white text-navy-900 hover:bg-sky-25`}
+                          >
+                            Editar
+                          </Link>
+                          <form action={deleteSpecialtyAction} className="inline">
+                            <input type="hidden" name="id" value={s.id} />
+                            <button
+                              type="button"
+                              className={`${btn} delete-trigger border-red-200 bg-white text-red-600 hover:bg-danger-soft`}
+                            >
+                              Excluir
+                            </button>
+                          </form>
+                        </>
+                      ) : null}
+                    </div>
+                  </Td>
                 </tr>
-              );
-            })}
-          </tbody></Table></TableShell>
+              ))}
+            </tbody>
+          </Table></TableShell>
         </CardBody>
       </Card>
-      <p className="flex items-center gap-2 text-[13px] text-ink-500">
-        <Building className="h-4 w-4" /> Para criar ou alterar especialidades de um profissional, use o cadastro de profissionais do ClinicOS.
-      </p>
+
+      {canManage ? <DeleteConfirm /> : null}
     </div>
   );
 }
