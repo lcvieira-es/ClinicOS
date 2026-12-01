@@ -546,9 +546,11 @@ const specialtySchema = z.object({
   id: z.string().optional(),
   name: z.string().trim().min(2, 'Nome da especialidade obrigatório.').max(120, 'Nome muito longo.'),
   content: z.string().trim().max(4000, 'Conteúdo muito longo (máximo 4000 caracteres).').optional(),
+  prefix: z.string().trim().regex(/^[A-Z]{1,4}$/, 'Prefixo: 1 a 4 letras maiúsculas.').or(z.literal('')).optional(),
+  origin: z.string().trim().max(120, 'Origem muito longa.').optional(),
 });
 
-/** Cria ou atualiza uma especialidade (nome + conteúdo). */
+/** Cria ou atualiza uma especialidade (nome, conteúdo, prefixo e origem). */
 export async function saveSpecialtyAction(formData: FormData) {
   const back = `${BACK}/especialidades`;
   const access = await guardAction('chamador', 'clinic_chamador:manage', back);
@@ -564,24 +566,29 @@ export async function saveSpecialtyAction(formData: FormData) {
     await withTenant(ctx, async (tx) => {
       if (id) {
         const before = await tx.query(
-          `select id, name, content from queue_specialties where id=$1::uuid and clinic_id=$2`,
+          `select id, name, content, prefix, origin from queue_specialties where id=$1::uuid and clinic_id=$2`,
           [id, ctx.clinicId],
         );
         if (before.length === 0) throw new ActionError('Especialidade não encontrada.');
         await tx.query(
           `update queue_specialties
-              set name=$3, content=$4, active=true, updated_at=now(), updated_by=$5::uuid
+              set name=$3, content=$4, prefix=$5, origin=$6,
+                  active=true, updated_at=now(), updated_by=$7::uuid
             where id=$1::uuid and clinic_id=$2`,
-          [id, ctx.clinicId, d.name, clean(d.content), ctx.userId],
+          [id, ctx.clinicId, d.name, clean(d.content), clean(d.prefix), clean(d.origin), ctx.userId],
         );
-        await audit(tx, ctx, 'update', 'queue_specialties', id, before[0], { name: d.name, content: clean(d.content) });
+        await audit(tx, ctx, 'update', 'queue_specialties', id, before[0], {
+          name: d.name, content: clean(d.content), prefix: clean(d.prefix), origin: clean(d.origin),
+        });
       } else {
         const rows = await tx.query<{ id: string }>(
-          `insert into queue_specialties (clinic_id, name, content, created_by)
-           values ($1,$2,$3,$4::uuid) returning id`,
-          [ctx.clinicId, d.name, clean(d.content), ctx.userId],
+          `insert into queue_specialties (clinic_id, name, content, prefix, origin, created_by)
+           values ($1,$2,$3,$4,$5,$6::uuid) returning id`,
+          [ctx.clinicId, d.name, clean(d.content), clean(d.prefix), clean(d.origin), ctx.userId],
         );
-        await audit(tx, ctx, 'insert', 'queue_specialties', rows[0].id, null, { name: d.name, content: clean(d.content) });
+        await audit(tx, ctx, 'insert', 'queue_specialties', rows[0].id, null, {
+          name: d.name, content: clean(d.content), prefix: clean(d.prefix), origin: clean(d.origin),
+        });
       }
     });
     ok(id ? 'Especialidade atualizada.' : 'Especialidade cadastrada.', back);

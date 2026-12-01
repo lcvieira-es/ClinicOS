@@ -9,7 +9,13 @@ export function SpecialtyForm({
   specialty,
 }: {
   mode: 'create' | 'edit';
-  specialty?: { id: string; name: string; content: string | null };
+  specialty?: {
+    id: string;
+    name: string;
+    content: string | null;
+    prefix: string | null;
+    origin: string;
+  };
 }) {
   return (
     <form action={saveSpecialtyAction} className="space-y-5">
@@ -43,6 +49,27 @@ export function SpecialtyForm({
               placeholder="Descreva o escopo desta especialidade, horários de atendimento e orientações para a chamada dos pacientes."
             />
           </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Prefixo" htmlFor="prefix" hint="De 1 a 4 letras maiúsculas.">
+              <Input
+                id="prefix"
+                name="prefix"
+                maxLength={4}
+                defaultValue={specialty?.prefix ?? ''}
+                placeholder="C"
+                className="uppercase font-mono"
+              />
+            </Field>
+            <Field label="Origem" htmlFor="origin" hint="Origem informada da especialidade.">
+              <Input
+                id="origin"
+                name="origin"
+                maxLength={120}
+                defaultValue={specialty?.origin ?? ''}
+                placeholder="Cadastro manual"
+              />
+            </Field>
+          </div>
         </CardBody>
       </Card>
       <div className="flex items-center justify-end gap-3">

@@ -151,11 +151,11 @@ export async function listSpecialtyItems(ctx: ChamadorCtx): Promise<SpecialtyIte
   return withTenant(ctx, (tx) =>
     tx.query<SpecialtyItem>(
       `select sp.id, sp.name, sp.content, sp.active,
-              (select s.prefix from queue_settings s
+              coalesce(sp.prefix, (select s.prefix from queue_settings s
                 where s.clinic_id = sp.clinic_id and s.specialty = sp.name
                   and s.deleted_at is null
-                order by (s.unit_id is null) desc, s.updated_at desc limit 1) as prefix,
-              case
+                order by (s.unit_id is null) desc, s.updated_at desc limit 1)) as prefix,
+              coalesce(sp.origin, case
                 when exists (select 1 from queue_settings s
                   where s.clinic_id = sp.clinic_id and s.specialty = sp.name and s.deleted_at is null)
                   and exists (select 1 from professionals p
@@ -168,7 +168,7 @@ export async function listSpecialtyItems(ctx: ChamadorCtx): Promise<SpecialtyIte
                   where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties))
                 then 'Profissionais'
                 else 'Cadastro manual'
-              end as origin,
+              end) as origin,
               (select count(*)::int from professionals p
                 where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties)) as professional_count,
               coalesce((
@@ -191,10 +191,10 @@ export async function getSpecialtyItem(
   const rows = await withTenant(ctx, (tx) =>
     tx.query<SpecialtyItem>(
       `select sp.id, sp.name, sp.content, sp.active,
-              (select s.prefix from queue_settings s
+              coalesce(sp.prefix, (select s.prefix from queue_settings s
                 where s.clinic_id = sp.clinic_id and s.specialty = sp.name
                   and s.deleted_at is null
-                order by (s.unit_id is null) desc, s.updated_at desc limit 1) as prefix,
+                order by (s.unit_id is null) desc, s.updated_at desc limit 1)) as prefix,
               (select count(*)::int from professionals p
                 where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties)) as professional_count,
               coalesce((
@@ -202,7 +202,7 @@ export async function getSpecialtyItem(
                   from professionals p
                  where p.clinic_id = sp.clinic_id and sp.name = any(p.specialties)
               ), '{}'::text[]) as professionals,
-              'Cadastro' as origin
+              coalesce(sp.origin, 'Cadastro manual') as origin
          from queue_specialties sp
         where sp.clinic_id = $1 and sp.id = $2::uuid
         limit 1`,

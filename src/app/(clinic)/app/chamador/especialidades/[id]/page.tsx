@@ -46,24 +46,36 @@ export default async function SpecialtyDetailPage({
       />
 
       <Card>
-        <CardHeader title="Conteúdo" description="Texto cadastrado para esta especialidade." />
-        <CardBody>
-          {specialty.content ? (
-            <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-ink-700">{specialty.content}</p>
-          ) : (
-            <p className="text-[15px] text-ink-400">Nenhum conteúdo cadastrado para esta especialidade.</p>
-          )}
+        <CardHeader title="Dados da especialidade" description="Campos cadastrados no chamador." />
+        <CardBody className="space-y-4 text-[15px]">
+          <div>
+            <p className="font-semibold text-ink-600">Especialidade</p>
+            <p className="text-ink-900">{specialty.name}</p>
+          </div>
+          <div>
+            <p className="font-semibold text-ink-600">Conteúdo</p>
+            {specialty.content ? (
+              <p className="whitespace-pre-wrap leading-relaxed text-ink-700">{specialty.content}</p>
+            ) : (
+              <p className="text-ink-400">Nenhum conteúdo cadastrado para esta especialidade.</p>
+            )}
+          </div>
+          <div>
+            <p className="font-semibold text-ink-600">Prefixo</p>
+            <p className="font-mono font-bold text-ink-900">{specialty.prefix ?? 'C (padrão)'}</p>
+          </div>
+          <div>
+            <p className="font-semibold text-ink-600">Origem</p>
+            <p className="text-ink-900">{specialty.origin}</p>
+          </div>
+          <div>
+            <span className="font-semibold text-ink-600">Situação: </span>
+            <Badge tone={specialty.active ? 'success' : 'neutral'}>{specialty.active ? 'Ativa' : 'Inativa'}</Badge>
+          </div>
         </CardBody>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <Card>
-          <CardHeader title="Configuração de senhas" description="Prefixo em uso nas senhas desta especialidade." />
-          <CardBody className="space-y-2 text-[15px]">
-            <p><span className="font-semibold text-ink-600">Prefixo: </span><span className="font-mono font-bold">{specialty.prefix ?? 'C (padrão)'}</span></p>
-            <p><span className="font-semibold text-ink-600">Situação: </span><Badge tone={specialty.active ? 'success' : 'neutral'}>{specialty.active ? 'Ativa' : 'Inativa'}</Badge></p>
-          </CardBody>
-        </Card>
+      <div className="grid gap-5 lg:grid-cols-1">
         <Card>
           <CardHeader title="Profissionais" description="Profissionais que atendem nesta especialidade." />
           <CardBody>
