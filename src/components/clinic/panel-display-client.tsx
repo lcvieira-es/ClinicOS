@@ -33,6 +33,7 @@ export function PainelDisplay({ token }: { token: string }) {
   const [volume, setVolume] = useState(0.8);
   const [showHistory, setShowHistory] = useState(true);
   const [spotlight, setSpotlight] = useState(false);
+  const [spotlightCall, setSpotlightCall] = useState<{ key: string; seconds: number } | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const lastAnnounced = useRef<string>('');
@@ -90,7 +91,24 @@ export function PainelDisplay({ token }: { token: string }) {
     const room = snapshot.room ? `Dirija-se ao consultório ${snapshot.room}. ` : '';
     const text = `Atenção! Senha ${spokenNumber}. ${snapshot.patient}. ${room}`;
 
-    // Pausa/muta o vídeo e mostra a chamada em tela cheia pelo tempo configurado.
+    // Dispara o destaque visual; o timer vive em um useEffect separado para não
+    // ser cancelado pelo ciclo do EventSource (que re-executa a cada snapshot).
+    setSpotlightCall({
+      key,
+      seconds: Math.min(Math.max(snapshot.spotlightSeconds ?? 21, 3), 120),
+    });
+
+    if (audioReady && soundOn) alertBeep();
+    const audioTimer = setTimeout(() => {
+      if (!audioReady || !soundOn) return;
+      for (let i = 0; i < Math.min(snapshot.repeatCount, 5); i++) speak(text);
+    }, Math.min(snapshot.alertDelayMs, 10000));
+    return () => clearTimeout(audioTimer);
+  }, [alertBeep, audioReady, soundOn, speak]);
+
+  // Controle isolado do destaque: só muda quando uma NOVA chamada chega.
+  useEffect(() => {
+    if (!spotlightCall) return;
     const video = videoRef.current;
     if (video) { video.pause(); video.muted = true; }
     if (iframeRef.current?.contentWindow) {
@@ -102,7 +120,6 @@ export function PainelDisplay({ token }: { token: string }) {
       );
     }
     setSpotlight(true);
-    const seconds = Math.min(Math.max(snapshot.spotlightSeconds ?? 21, 3), 120);
     const timer = setTimeout(() => {
       setSpotlight(false);
       const v = videoRef.current;
@@ -115,15 +132,9 @@ export function PainelDisplay({ token }: { token: string }) {
           '{"event":"command","func":"playVideo","args":""}', '*',
         );
       }
-    }, seconds * 1000);
-
-    if (audioReady && soundOn) alertBeep();
-    const audioTimer = setTimeout(() => {
-      if (!audioReady || !soundOn) return;
-      for (let i = 0; i < Math.min(snapshot.repeatCount, 5); i++) speak(text);
-    }, Math.min(snapshot.alertDelayMs, 10000));
-    return () => { clearTimeout(timer); clearTimeout(audioTimer); };
-  }, [alertBeep, audioReady, soundOn, speak]);
+    }, spotlightCall.seconds * 1000);
+    return () => clearTimeout(timer);
+  }, [spotlightCall]);
 
   useEffect(() => {
     let cleanup: (() => void) | undefined;
