@@ -240,14 +240,14 @@ export function PainelDisplay({ token }: { token: string }) {
         </section>
 
         <aside className="flex w-full flex-col gap-3 p-4 lg:w-[30%] lg:p-6">
-          <p className="text-[clamp(18px,1.6vw,28px)] font-bold uppercase tracking-[0.12em] text-white/60">Chamadas</p>
+          <p className="text-[clamp(18px,1.6vw,28px)] font-bold uppercase tracking-[0.12em] text-white/90">Chamadas</p>
 
           {data?.ticket ? (
             <div className="shrink-0 rounded-2xl bg-mint-400 p-4 text-navy-900 shadow-[0_8px_30px_-10px_rgba(15,252,190,0.8)]">
-              <p className="text-[clamp(14px,1.1vw,20px)] font-bold uppercase tracking-widest">Senha atual</p>
+              <p className="text-[clamp(24px,1.1vw,20px)] font-bold uppercase tracking-widest">Senha atual</p>
               <p className="mt-1 font-mono text-[clamp(40px,5vw,90px)] font-black leading-none tracking-tight">{data.ticket}</p>
-              <p className="mt-2 truncate text-[clamp(18px,1.8vw,32px)] font-bold">{displayName}</p>
-              {data.room ? <p className="mt-1 text-[clamp(14px,1.1vw,20px)]">{data.room}</p> : null}
+              <p className="mt-2 truncate text-[clamp(32px,1.8vw,32px)] font-bold">{displayName}</p>
+              {data.room ? <p className="mt-1 text-[clamp(22px,1.1vw,20px)]">{data.room}</p> : null}
             </div>
           ) : (
             <div className="shrink-0 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-center text-white/50">
@@ -255,14 +255,14 @@ export function PainelDisplay({ token }: { token: string }) {
             </div>
           )}
 
-          {showHistory && data?.history?.length ? (
+          {showHistory && data?.history && data.history.length > 1 ? (
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-              <p className="text-[clamp(13px,1vw,18px)] uppercase tracking-widest text-white/40">Últimas chamadas</p>
+              <p className="text-[clamp(18px,1vw,18px)] uppercase tracking-widest text-white/90">Últimas chamadas</p>
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-                {data.history.slice(0, 3).map((c, i) => (
+                {data.history.slice(1, 4).map((c, i) => (
                   <div key={i} className="flex min-h-[46px] flex-1 flex-col justify-center rounded-xl bg-navy-900 px-3 py-2 text-white ring-1 ring-white/10">
-                    <p className="truncate font-mono text-[clamp(16px,1.4vw,26px)] font-bold text-white">{c.ticket}</p>
-                    <p className="truncate text-[clamp(12px,1vw,18px)] text-white/80">{c.patient}</p>
+                    <p className="truncate font-mono text-[clamp(40px,1.4vw,26px)] font-bold text-white">{c.ticket}</p>
+                    <p className="truncate text-[clamp(42px,1vw,18px)] text-white/80">{c.patient}</p>
                   </div>
                 ))}
               </div>
