@@ -175,9 +175,15 @@ export function PainelDisplay({ token }: { token: string }) {
 
   return (
     <div className="flex min-h-screen flex-col bg-navy-950 text-white">
-      <header className="flex items-center justify-between border-b border-white/10 px-8 py-5">
-        <div className="flex items-center gap-3">
+      <header className="grid grid-cols-3 items-center gap-4 border-b border-white/10 px-8 py-5">
+        <div className="flex items-center gap-3 justify-self-start">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-mint-400 text-navy-950">
+            <span className="text-xl font-bold">C</span>
+          </div>
+          <p className="text-[26px] font-bold tracking-tight">ClinicOS</p>
+        </div>
+        <div className="flex items-center gap-3 justify-self-center text-center">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-mint-400">
             <span className="text-xl font-bold">C</span>
           </div>
           <div>
@@ -185,7 +191,7 @@ export function PainelDisplay({ token }: { token: string }) {
             <p className="text-[15px] text-white/50">{data?.panel ?? 'Painel de chamadas'}</p>
           </div>
         </div>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-4 justify-self-end">
           <Badge status={connected ? 'conectado' : 'desconectado'} />
           <div className="text-right">
             <p className="font-mono text-[26px] font-bold">{data?.serverTime ?? '--/--/---- --:--'}</p>
@@ -208,7 +214,7 @@ export function PainelDisplay({ token }: { token: string }) {
       ) : null}
 
       <main className="flex flex-1 flex-col lg:flex-row lg:min-h-0">
-        <section className="relative flex min-h-[38vh] w-full flex-col items-center justify-center overflow-hidden border-b border-white/10 p-4 lg:mt-4 lg:h-[70vh] lg:min-h-0 lg:w-[63%] lg:self-start lg:border-b-0 lg:border-r lg:p-6">
+        <section className="relative flex min-h-[38vh] w-full flex-col items-center justify-center overflow-hidden border-b border-white/10 p-4 lg:mt-4 lg:h-[80.5vh] lg:min-h-0 lg:w-[63%] lg:self-start lg:border-b-0 lg:border-r lg:p-6">
           {data?.videoSource === 'link' && data.videoUrl ? (
             <iframe
               src={data.videoUrl.includes('?') ? `${data.videoUrl}&enablejsapi=1` : `${data.videoUrl}?enablejsapi=1`}
