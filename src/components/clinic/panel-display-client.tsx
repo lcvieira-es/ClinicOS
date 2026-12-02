@@ -17,6 +17,7 @@ interface Snapshot {
   room: string | null;
   specialty: string | null;
   history: Array<{ ticket: string; patient: string; room: string | null; at: string }>;
+  callKey: string;
   videoSource: string;
   videoUrl: string | null;
   videoFileName: string | null;
@@ -82,7 +83,7 @@ export function PainelDisplay({ token }: { token: string }) {
 
   const announce = useCallback((snapshot: Snapshot) => {
     if (!snapshot.ticket || !snapshot.patient) return;
-    const key = `${snapshot.ticket}|${snapshot.patient}|${snapshot.history[0]?.at ?? ''}`;
+    const key = `${snapshot.ticket}|${snapshot.patient}|${snapshot.callKey ?? ''}`;
     if (key === lastAnnounced.current) return;
     lastAnnounced.current = key;
 
@@ -251,12 +252,12 @@ export function PainelDisplay({ token }: { token: string }) {
             </div>
           )}
 
-          {data?.history && data.history.length > 1 ? (
+          {data?.history && data.history.length > 0 ? (
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
               <p className="text-[clamp(18px,1vw,18px)] uppercase tracking-widest text-white/90">Últimas chamadas</p>
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-                {data.history.slice(1, 5).map((c, i) => (
-                  <div key={i} className="flex min-h-[9px] flex-col justify-center rounded-xl bg-navy-900 px-4 py-1 text-white shadow-[0_0_14px_2px_rgba(15,252,190,0.45)] ring-1 ring-white/10">
+                {data.history.slice(0, 4).map((c, i) => (
+                  <div key={i} className="flex min-h-[9px] flex-col justify-center rounded-xl bg-navy-900 px-4 py-1 text-white ring-1 ring-white/10">
                     <p className="truncate font-mono text-[clamp(40px,1.4vw,26px)] font-bold text-white">{c.ticket}</p>
                     <p className="truncate text-[clamp(42px,1vw,18px)] text-white/80">{c.patient}</p>
                   </div>
