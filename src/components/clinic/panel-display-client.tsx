@@ -18,6 +18,9 @@ interface Snapshot {
   specialty: string | null;
   history: Array<{ ticket: string; patient: string; room: string | null; at: string }>;
   callKey: string;
+  language?: string;
+  instructions?: string;
+  spokenNumber?: string;
   videoSource: string;
   videoUrl: string | null;
   videoFileName: string | null;
@@ -66,12 +69,15 @@ export function PainelDisplay({ token }: { token: string }) {
       if (!next) return;
       speaking.current = true;
       const utterance = new SpeechSynthesisUtterance(next);
-      utterance.lang = 'pt-BR';
+      const lang = data?.language || 'pt-BR';
+      utterance.lang = lang;
       utterance.rate = data?.rate ?? 1;
       utterance.volume = volume;
       const voices = window.speechSynthesis.getVoices();
+      const prefix = lang.split('-')[0].toLowerCase();
       const chosen = (data?.voiceName && voices.find((v) => v.name === data.voiceName))
-        || voices.find((v) => v.lang.toLowerCase().startsWith('pt'));
+        || voices.find((v) => v.lang.toLowerCase().replace('_', '-') === lang.toLowerCase())
+        || voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
       if (chosen) utterance.voice = chosen;
       utterance.onend = () => { speaking.current = false; run(); };
       utterance.onerror = () => { speaking.current = false; run(); };
@@ -79,7 +85,7 @@ export function PainelDisplay({ token }: { token: string }) {
     };
     queue.current.push(text);
     run();
-  }, [data?.rate, data?.voiceName, volume]);
+  }, [data?.rate, data?.voiceName, data?.language, volume]);
 
   const announce = useCallback((snapshot: Snapshot) => {
     if (!snapshot.ticket || !snapshot.patient) return;
@@ -87,9 +93,10 @@ export function PainelDisplay({ token }: { token: string }) {
     if (key === lastAnnounced.current) return;
     lastAnnounced.current = key;
 
-    const spokenNumber = snapshot.ticket.split('').join(' ');
-    const room = snapshot.room ? `Dirija-se ao consultório ${snapshot.room}. ` : '';
-    const text = `Atenção! Senha ${spokenNumber}. ${snapshot.patient}. ${room}`;
+    const spokenNumber = snapshot.spokenNumber || snapshot.ticket.split('').join(' ');
+    const instructions = snapshot.instructions
+      || (snapshot.room ? `Dirija-se ao consultório ${snapshot.room}.` : '');
+    const text = `Atenção! Senha ${spokenNumber}. ${snapshot.patient}. ${instructions}`;
 
     // Dispara o destaque visual; o timer vive em um useEffect separado para não
     // ser cancelado pelo ciclo do EventSource (que re-executa a cada snapshot).
@@ -273,8 +280,10 @@ export function PainelDisplay({ token }: { token: string }) {
           <p className="text-[clamp(28px,4vw,64px)] font-bold uppercase tracking-[0.18em] text-mint-400">Senha atual</p>
           <p className="mt-4 font-mono text-[clamp(120px,26vw,380px)] font-black leading-none tracking-tight text-white">{data.ticket}</p>
           <p className="mt-6 text-[clamp(40px,7vw,120px)] font-bold text-white">{displayName}</p>
-          {data.room ? (
-            <p className="mt-4 text-[clamp(22px,3vw,48px)] text-white/70">Unidade <strong className="text-mint-400">{data.room}</strong></p>
+          {data.instructions || data.room ? (
+            <p className="mt-4 text-[clamp(22px,3vw,48px)] text-white/70">
+              {data.instructions || <>Unidade <strong className="text-mint-400">{data.room}</strong></>}
+            </p>
           ) : null}
         </div>
       ) : null}

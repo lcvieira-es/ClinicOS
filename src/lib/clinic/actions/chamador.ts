@@ -151,6 +151,7 @@ async function doTransition(
   const ticketTarget = appointmentId || ticketId;
   if (!ticketTarget || !isUuid(ticketTarget)) fail(new ActionError('Senha inválida.'), back);
   const ctx: ChamadorCtx = { userId: access.user.id, clinicId: access.user.activeClinicId };
+  let callNotificationId: string | null = null;
 
   try {
     const result = await withTenant(ctx, async (tx: Tx) => {
@@ -203,16 +204,18 @@ async function doTransition(
       if (target === 'call' || target === 'recall') {
         nextStatus = 'called';
         set('called_at', new Date().toISOString());
-        await tx.query(
+        const callRows = await tx.query<{ id: string }>(
           `insert into queue_calls
              (clinic_id, ticket_id, call_type, ticket_text, patient_name, room, specialty,
               unit_id, professional_id, called_by, called_at)
            values ($1,$2::uuid,$3,$4,$5,$6,$7,$8::uuid,
                    (select professional_id from queue_tickets where id=$2::uuid),
-                   $9::uuid, now())`,
+                   $9::uuid, now())
+           returning id`,
           [ctx.clinicId, ticket.id, target === 'recall' ? 'rechamada' : 'chamada',
             ticket.ticket, ticket.patient_name, cur.room, cur.specialty, cur.unit_id, ctx.userId],
         );
+        callNotificationId = callRows[0]?.id ?? null;
       } else if (target === 'present') {
         nextStatus = 'present';
         set('present_at', new Date().toISOString());
@@ -275,6 +278,14 @@ async function doTransition(
         params,
       );
       await audit(tx, ctx, target, 'queue_tickets', ticket.id, before, updated[0]);
+      if ((target === 'call' || target === 'recall') && callNotificationId) {
+        // Enfileiramento na mesma transação. Nenhuma chamada HTTP acontece
+        // aqui: falhas do WhatsApp nunca interrompem a chamada presencial.
+        await tx.query(
+          `select app_chamador_enqueue_notification($1::uuid,$2::uuid,$3::uuid,$4)`,
+          [ctx.clinicId, ticket.id, callNotificationId, target === 'recall'],
+        );
+      }
       return updated[0];
     });
     const labels: Record<string, string> = {

@@ -46,7 +46,7 @@ export async function sendWhatsappAction(
     await withTenant({ userId, clinicId }, async (tx) => {
       await tx.query(
         `insert into whatsapp_messages
-           (clinic_id, patient_id, direction, template, content, status, created_by)
+           (clinic_id, patient_id, direction, template_key, body, status, user_id)
          values ($1, $2::uuid, 'enviada', $3, $4, 'pendente', $5::uuid)`,
         [clinicId, UUID_OPT(patientId), template || null, content, userId],
       );

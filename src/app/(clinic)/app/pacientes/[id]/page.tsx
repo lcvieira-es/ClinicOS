@@ -33,6 +33,11 @@ import { Alert } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { PatientForm } from '@/components/clinic/patient-form';
 import { formatCurrency, formatDate, formatDateTime } from '@/lib/format';
+import { withTenant } from '@/lib/db';
+import { listLanguages } from '@/lib/chamador/i18n';
+import { savePatientCommunicationAction } from '@/lib/clinic/actions/chamador-i18n';
+import { Button } from '@/components/ui/button';
+import { Field, Input } from '@/components/ui/input';
 
 export const metadata = { title: 'Paciente' };
 
@@ -55,7 +60,8 @@ export default async function PatientDetailPage({
   const canDelete = access.permissions.has('pacientes:delete');
   const canSeeSensitive = access.permissions.has('pacientes:view_sensitive');
 
-  const [patient, consents, appointments, units, insurances] = await Promise.all([
+  const canCommunicate = access.modules.has('clinic_chamador_i18n');
+  const [patient, consents, appointments, units, insurances, languages, communication] = await Promise.all([
     getPatient(user.id, user.activeClinicId, id),
     getPatientConsents(user.id, user.activeClinicId, id),
     getPatientAppointments(user.id, user.activeClinicId, id),
@@ -63,9 +69,29 @@ export default async function PatientDetailPage({
     canEdit
       ? listInsuranceOptions(user.id, user.activeClinicId)
       : Promise.resolve([]),
+    canCommunicate ? listLanguages({ userId: user.id, clinicId: user.activeClinicId }, true) : Promise.resolve([]),
+    canCommunicate
+      ? withTenant({ userId: user.id, clinicId: user.activeClinicId }, (tx) =>
+          tx.query<{
+            language_code: string | null; announce_voice: boolean; display_visual: boolean;
+            whatsapp_notify: boolean; pronunciation_override: string | null; phone_e164: string | null;
+          }>(
+            `select p.language_code, p.announce_voice, p.display_visual, p.whatsapp_notify,
+                    p.pronunciation_override,
+                    (select phone_e164 from queue_notification_consents c
+                      where c.clinic_id = p.clinic_id and c.patient_id = p.patient_id
+                        and c.granted and c.revoked_at is null
+                      order by c.created_at desc limit 1) as phone_e164
+               from queue_patient_preferences p
+              where p.clinic_id = $1 and p.patient_id = $2::uuid`,
+            [user.activeClinicId, id],
+          ),
+        )
+      : Promise.resolve([]),
   ]);
 
   if (!patient) notFound();
+  const comm = communication[0];
 
   return (
     <div className="animate-fade">
@@ -116,6 +142,47 @@ export default async function PatientDetailPage({
         </Card>
 
         <div className="space-y-5">
+          {canCommunicate ? (
+            <Card>
+              <CardHeader
+                title="Comunicação e idioma"
+                description="Idioma preferencial, anúncio por voz e consentimento WhatsApp."
+              />
+              <CardBody>
+                <form action={savePatientCommunicationAction} className="space-y-3">
+                  <input type="hidden" name="patientId" value={patient.id} />
+                  <input type="hidden" name="back" value={`/app/pacientes/${patient.id}`} />
+                  <Field label="Idioma preferencial" htmlFor="languageCode">
+                    <select
+                      id="languageCode"
+                      name="languageCode"
+                      defaultValue={comm?.language_code ?? ''}
+                      className="h-10 w-full rounded-xl border border-line bg-white px-3 text-[15px]"
+                    >
+                      <option value="">Usar padrão da unidade/clínica</option>
+                      {languages.map((l) => (
+                        <option key={l.code} value={l.code}>{l.name} ({l.code})</option>
+                      ))}
+                    </select>
+                  </Field>
+                  <Field label="Telefone com código internacional" htmlFor="phone">
+                    <Input id="phone" name="phone" defaultValue={comm?.phone_e164 ?? patient.whatsapp ?? patient.phone ?? ''} placeholder="+55 11 99999-9999" />
+                  </Field>
+                  <Field label="Pronúncia personalizada da senha" htmlFor="pronunciation">
+                    <Input id="pronunciation" name="pronunciation" defaultValue={comm?.pronunciation_override ?? ''} placeholder="Ex.: Cê, vinte e três" />
+                  </Field>
+                  <div className="space-y-2 text-[14px] font-semibold text-ink-600">
+                    <label className="flex items-center gap-2"><input type="checkbox" name="announceVoice" defaultChecked={comm?.announce_voice ?? true} className="h-4 w-4 accent-navy-900" /> Anúncio por voz</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" name="displayVisual" defaultChecked={comm?.display_visual ?? true} className="h-4 w-4 accent-navy-900" /> Exibição visual do nome</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" name="whatsappNotify" defaultChecked={comm?.whatsapp_notify ?? false} className="h-4 w-4 accent-navy-900" /> Notificar no WhatsApp</label>
+                    <label className="flex items-center gap-2"><input type="checkbox" name="consent" defaultChecked={Boolean(comm?.phone_e164)} className="h-4 w-4 accent-navy-900" /> Autorizo receber notificações de chamada</label>
+                  </div>
+                  {canEdit ? <Button type="submit">Salvar preferências</Button> : null}
+                </form>
+              </CardBody>
+            </Card>
+          ) : null}
+
           <Card>
             <CardHeader
               title="Situação do cadastro"

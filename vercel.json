@@ -15,6 +15,10 @@
     {
       "path": "/api/cron/audit-check",
       "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/cron/chamador-notifications",
+      "schedule": "* * * * *"
     }
   ]
 }

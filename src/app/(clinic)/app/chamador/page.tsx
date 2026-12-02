@@ -13,15 +13,24 @@ import { getDashboard, listCalls, listAllowedUnits } from '@/lib/clinic/chamador
 
 export const metadata: Metadata = { title: 'Chamador · ClinicOS' };
 
-const areas = [
-  { href: '/app/chamador/filas', label: 'Central de filas', desc: 'Chamar, rechamar e gerenciar a fila' },
-  { href: '/app/chamador/senhas', label: 'Configuração de senhas', desc: 'Prefixos e numeração por especialidade' },
-  { href: '/app/chamador/especialidades', label: 'Especialidades', desc: 'Especialidades com senha própria' },
-  { href: '/app/chamador/consultorios', label: 'Consultórios', desc: 'Unidades e salas de atendimento' },
-  { href: '/app/chamador/paineis', label: 'Painéis', desc: 'Monitores, tokens e conexão' },
-  { href: '/app/chamador/audio', label: 'Áudio e voz', desc: 'Alerta sonoro e anúncio em pt-BR' },
-  { href: '/app/chamador/historico', label: 'Histórico', desc: 'Todas as chamadas e rechamadas' },
-];
+function getAreas(modules: Set<string>) {
+  return [
+    { href: '/app/chamador/filas', label: 'Central de filas', desc: 'Chamar, rechamar e gerenciar a fila' },
+    { href: '/app/chamador/senhas', label: 'Configuração de senhas', desc: 'Prefixos e numeração por especialidade' },
+    { href: '/app/chamador/especialidades', label: 'Especialidades', desc: 'Especialidades com senha própria' },
+    { href: '/app/chamador/consultorios', label: 'Consultórios', desc: 'Unidades e salas de atendimento' },
+    { href: '/app/chamador/paineis', label: 'Painéis', desc: 'Monitores, tokens e conexão' },
+    { href: '/app/chamador/audio', label: 'Áudio e voz', desc: 'Alerta sonoro e anúncio por idioma' },
+    { href: '/app/chamador/historico', label: 'Histórico', desc: 'Todas as chamadas e rechamadas' },
+    ...(modules.has('clinic_chamador_i18n') ? [
+      { href: '/app/chamador/idiomas', label: 'Idiomas', desc: 'Catálogo BCP-47 extensível' },
+      { href: '/app/chamador/traducoes', label: 'Traduções', desc: 'Textos e pronúncia das senhas' },
+    ] : []),
+    ...(modules.has('clinic_chamador_whatsapp') ? [
+      { href: '/app/chamador/notificacoes', label: 'Notificações', desc: 'WhatsApp e histórico de mensagens' },
+    ] : []),
+  ];
+}
 
 export default async function ChamadorPage({
   searchParams,
@@ -105,7 +114,7 @@ export default async function ChamadorPage({
         <CardHeader title="Áreas do módulo" description="Acesso conforme permissões do perfil" />
         <CardBody>
           <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {areas.map((a) => (
+            {getAreas(access.modules).map((a) => (
               <Link key={a.href} href={a.href} className="group flex items-start gap-3 rounded-xl border border-line bg-white p-4 transition hover:border-navy-600/40 hover:bg-sky-25">
                 <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-sky-100 text-navy-900"><ListOrdered className="h-5 w-5" /></span>
                 <span><span className="block text-[16px] font-bold text-navy-900 group-hover:underline">{a.label}</span><span className="block text-[13px] text-ink-500">{a.desc}</span></span>

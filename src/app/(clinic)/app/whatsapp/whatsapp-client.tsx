@@ -17,8 +17,8 @@ interface Message {
   patient_id: string | null;
   patient_name: string | null;
   direction: string;
-  template: string | null;
-  content: string;
+  template_key: string | null;
+  body: string;
   status: string;
   sent_at: string | null;
   created_at: string;
@@ -136,10 +136,10 @@ export default function WhatsappPageClient({
                     </p>
                     <StatusBadge status={message.status} />
                   </div>
-                  <p className="mt-1 text-xs text-ink-700">{message.content}</p>
+                  <p className="mt-1 text-xs text-ink-700">{message.body}</p>
                   <p className="mt-1 text-[10px] text-ink-400">
                     {formatDateTime(message.created_at)}
-                    {message.template ? ` · template ${message.template}` : ''}
+                    {message.template_key ? ` · template ${message.template_key}` : ''}
                   </p>
                 </div>
               ))}

@@ -7,8 +7,8 @@ export interface WhatsappMessageItem {
   patient_id: string | null;
   patient_name: string | null;
   direction: string;
-  template: string | null;
-  content: string;
+  template_key: string | null;
+  body: string;
   status: string;
   sent_at: string | null;
   created_at: string;
@@ -24,8 +24,8 @@ export async function listWhatsappMessages(
               wm.patient_id,
               p.full_name as patient_name,
               wm.direction::text as direction,
-              wm.template,
-              wm.content,
+              wm.template_key,
+              wm.body,
               wm.status::text as status,
               wm.sent_at::text as sent_at,
               wm.created_at::text as created_at
