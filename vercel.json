@@ -18,7 +18,7 @@
     },
     {
       "path": "/api/cron/chamador-notifications",
-      "schedule": "* * * * *"
+      "schedule": "0 8 * * *"
     }
   ]
 }
