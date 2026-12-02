@@ -31,7 +31,6 @@ export function PainelDisplay({ token }: { token: string }) {
   const [audioReady, setAudioReady] = useState(false);
   const [soundOn, setSoundOn] = useState(true);
   const [volume, setVolume] = useState(0.8);
-  const [showHistory, setShowHistory] = useState(true);
   const [spotlight, setSpotlight] = useState(false);
   const [spotlightCall, setSpotlightCall] = useState<{ key: string; seconds: number } | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -206,19 +205,10 @@ export function PainelDisplay({ token }: { token: string }) {
             Ativar áudio
           </button>
         </div>
-      ) : (
-        <div className="mx-auto mt-6 flex w-[min(720px,90vw)] items-center justify-center gap-4 text-[14px] text-white/60">
-          <label className="flex items-center gap-2">
-            <input type="checkbox" checked={soundOn} onChange={(e) => setSoundOn(e.target.checked)} /> Som
-          </label>
-          <button type="button" onClick={() => setShowHistory((v) => !v)} className="underline">
-            {showHistory ? 'Ocultar histórico' : 'Mostrar histórico'}
-          </button>
-        </div>
-      )}
+      ) : null}
 
       <main className="flex flex-1 flex-col lg:flex-row lg:min-h-0">
-        <section className="relative flex min-h-[38vh] w-full flex-col items-center justify-center overflow-hidden border-b border-white/10 p-4 lg:min-h-0 lg:w-[70%] lg:border-b-0 lg:border-r lg:p-6">
+        <section className="relative flex min-h-[38vh] w-full flex-col items-center justify-center overflow-hidden border-b border-white/10 p-4 lg:mt-4 lg:h-[70vh] lg:min-h-0 lg:w-[63%] lg:self-start lg:border-b-0 lg:border-r lg:p-6">
           {data?.videoSource === 'link' && data.videoUrl ? (
             <iframe
               src={data.videoUrl.includes('?') ? `${data.videoUrl}&enablejsapi=1` : `${data.videoUrl}?enablejsapi=1`}
@@ -239,7 +229,7 @@ export function PainelDisplay({ token }: { token: string }) {
           )}
         </section>
 
-        <aside className="flex w-full flex-col gap-3 p-4 lg:w-[30%] lg:p-6">
+        <aside className="flex w-full flex-col gap-3 p-4 lg:w-[37%] lg:p-6">
           <p className="text-[clamp(18px,1.6vw,28px)] font-bold uppercase tracking-[0.12em] text-white/90">Chamadas</p>
 
           {data?.ticket ? (
@@ -255,7 +245,7 @@ export function PainelDisplay({ token }: { token: string }) {
             </div>
           )}
 
-          {showHistory && data?.history && data.history.length > 1 ? (
+          {data?.history && data.history.length > 1 ? (
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
               <p className="text-[clamp(18px,1vw,18px)] uppercase tracking-widest text-white/90">Últimas chamadas</p>
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
