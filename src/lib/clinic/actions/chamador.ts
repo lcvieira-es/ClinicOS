@@ -397,21 +397,50 @@ export async function toggleQueueSettingAction(formData: FormData) {
 }
 
 // ---------------------------------------------------------- Consultórios/salas
+const ARROW_DIRECTIONS = new Set([
+  'up', 'up-right', 'right', 'down-right', 'down', 'down-left', 'left', 'up-left',
+]);
+
+function parseArrowDirection(formData: FormData): string | null {
+  const raw = clean(formData.get('arrowDirection'));
+  if (!raw) return null;
+  return ARROW_DIRECTIONS.has(raw) ? raw : null;
+}
+
 export async function createRoomAction(formData: FormData) {
   const access = await guardAction('chamador', 'clinic_chamador:manage', `${BACK}/consultorios`);
   const name = clean(formData.get('name'));
   const internalCode = clean(formData.get('internalCode'));
+  const arrowDirection = parseArrowDirection(formData);
   if (!name || name.length < 2) fail(new ActionError('Nome do consultório obrigatório.'), `${BACK}/consultorios`);
   try {
     await withTenant(
       { userId: access.user.id, clinicId: access.user.activeClinicId },
       (tx) => tx.query(
-        `insert into clinic_units (clinic_id, name, type, internal_code, is_headquarters, status)
-         values ($1,$2,'consultorio',$3,false,'ativa')`,
-        [access.user.activeClinicId, name, internalCode],
+        `insert into clinic_units (clinic_id, name, type, internal_code, is_headquarters, status, arrow_direction)
+         values ($1,$2,'consultorio',$3,false,'ativa',$4)`,
+        [access.user.activeClinicId, name, internalCode, arrowDirection],
       ),
     );
     ok('Consultório cadastrado.', `${BACK}/consultorios`);
+  } catch (error) { fail(error, `${BACK}/consultorios`); }
+}
+
+export async function updateRoomDirectionAction(formData: FormData) {
+  const access = await guardAction('chamador', 'clinic_chamador:manage', `${BACK}/consultorios`);
+  const id = clean(formData.get('id'));
+  if (!isUuid(id)) fail(new ActionError('Consultório inválido.'), `${BACK}/consultorios`);
+  const arrowDirection = parseArrowDirection(formData);
+  try {
+    await withTenant(
+      { userId: access.user.id, clinicId: access.user.activeClinicId },
+      (tx) => tx.query(
+        `update clinic_units set arrow_direction = $3, updated_at = now()
+          where id = $1::uuid and clinic_id = $2`,
+        [id, access.user.activeClinicId, arrowDirection],
+      ),
+    );
+    ok('Direção do consultório atualizada.', `${BACK}/consultorios`);
   } catch (error) { fail(error, `${BACK}/consultorios`); }
 }
 

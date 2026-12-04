@@ -1,6 +1,7 @@
 'use client';
 
 import { forwardRef, useCallback, useEffect, useRef, useState } from 'react';
+import { ArrowDirectionIcon } from '@/components/clinic/arrow-direction-picker';
 
 interface Snapshot {
   clinic: string;
@@ -21,6 +22,7 @@ interface Snapshot {
   language?: string;
   instructions?: string;
   spokenNumber?: string;
+  arrowDirection?: string | null;
   videoSource: string;
   videoUrl: string | null;
   videoFileName: string | null;
@@ -280,6 +282,16 @@ export function PainelDisplay({ token }: { token: string }) {
           <p className="text-[clamp(28px,4vw,64px)] font-bold uppercase tracking-[0.18em] text-mint-400">Senha atual</p>
           <p className="mt-4 font-mono text-[clamp(120px,26vw,380px)] font-black leading-none tracking-tight text-white">{data.ticket}</p>
           <p className="mt-6 text-[clamp(40px,7vw,120px)] font-bold text-white">{displayName}</p>
+          {data.ticket && data.arrowDirection ? (
+            <div className="mt-4 flex items-center justify-center">
+              <div className="rounded-full border border-mint-400/40 bg-mint-400/10 p-4 animate-pulse">
+                <ArrowDirectionIcon
+                  direction={data.arrowDirection}
+                  className="h-[clamp(48px,6vw,96px)] w-[clamp(48px,6vw,96px)] text-mint-400"
+                />
+              </div>
+            </div>
+          ) : null}
           {data.instructions || data.room ? (
             <p className="mt-4 text-[clamp(22px,3vw,48px)] text-white/70">
               {data.instructions || <>Unidade <strong className="text-mint-400">{data.room}</strong></>}

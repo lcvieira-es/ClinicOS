@@ -107,10 +107,18 @@ export async function listAllowedUnits(ctx: ChamadorCtx): Promise<Array<{ id: st
   );
 }
 
-export async function listRooms(ctx: ChamadorCtx): Promise<Array<{ id: string; name: string; type: string }>> {
+export interface RoomItem {
+  id: string;
+  name: string;
+  type: string;
+  arrow_direction: string | null;
+}
+
+export async function listRooms(ctx: ChamadorCtx): Promise<RoomItem[]> {
   return withTenant(ctx, (tx) =>
-    tx.query<{ id: string; name: string; type: string }>(
-      `select id, name, type::text as type from clinic_units
+    tx.query<RoomItem>(
+      `select id, name, type::text as type, arrow_direction
+         from clinic_units
         where clinic_id = $1 order by type, name`,
       [ctx.clinicId],
     ),
