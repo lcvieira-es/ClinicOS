@@ -270,6 +270,7 @@ export async function settleTransactionAction(formData: FormData) {
         `update financial_transactions
             set status = 'pago',
                 paid_at = coalesce($3::date, current_date),
+                paid_amount = greatest(amount - coalesce(discount_amount,0) + coalesce(interest_amount,0) + coalesce(penalty_amount,0), 0),
                 updated_by = $4::uuid,
                 updated_at = now()
           where id = $1 and clinic_id = $2 and status in ('pendente','atrasado')

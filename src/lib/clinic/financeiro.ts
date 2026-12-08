@@ -48,6 +48,15 @@ export interface TransactionItem {
   reversal_of_id: string | null;
   reversed_by_id: string | null;
   idempotency_key: string | null;
+  paid_amount: string;
+  discount_amount: string;
+  interest_amount: string;
+  penalty_amount: string;
+  parent_transaction_id: string | null;
+  installment_number: number | null;
+  installment_total: number | null;
+  supplier_name: string | null;
+  document_number: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -116,6 +125,15 @@ const TX_SELECT = `
          ft.reversal_of_id::text as reversal_of_id,
          ft.reversed_by_id::text as reversed_by_id,
          ft.idempotency_key,
+         coalesce(ft.paid_amount,0)::text as paid_amount,
+         coalesce(ft.discount_amount,0)::text as discount_amount,
+         coalesce(ft.interest_amount,0)::text as interest_amount,
+         coalesce(ft.penalty_amount,0)::text as penalty_amount,
+         ft.parent_transaction_id::text as parent_transaction_id,
+         ft.installment_number,
+         ft.installment_total,
+         ft.supplier_name,
+         ft.document_number,
          ft.created_at::text as created_at,
          ft.updated_at::text as updated_at
     from financial_transactions ft
@@ -350,12 +368,12 @@ export async function getFinancialSummaryTx(
     overdue_payable: string;
   }>(
     `select
-       coalesce(sum(amount) filter (where ${paidConds.join(' and ')} and type='receita'), 0)::text as revenue_month,
-       coalesce(sum(amount) filter (where ${paidConds.join(' and ')} and type='despesa'), 0)::text as expense_month,
-       coalesce(sum(amount) filter (where ${openConds.join(' and ')} and type='receita'), 0)::text as receivable_open,
-       coalesce(sum(amount) filter (where ${openConds.join(' and ')} and type='despesa'), 0)::text as payable_open,
-       coalesce(sum(amount) filter (where ${overdueConds.join(' and ')} and type='receita'), 0)::text as overdue_receivable,
-       coalesce(sum(amount) filter (where ${overdueConds.join(' and ')} and type='despesa'), 0)::text as overdue_payable
+       coalesce(sum(coalesce(paid_amount, amount)) filter (where ${paidConds.join(' and ')} and type='receita'), 0)::text as revenue_month,
+       coalesce(sum(coalesce(paid_amount, amount)) filter (where ${paidConds.join(' and ')} and type='despesa'), 0)::text as expense_month,
+       coalesce(sum(greatest(amount - coalesce(discount_amount,0) + coalesce(interest_amount,0) + coalesce(penalty_amount,0) - coalesce(paid_amount,0), 0)) filter (where ${openConds.join(' and ')} and type='receita'), 0)::text as receivable_open,
+       coalesce(sum(greatest(amount - coalesce(discount_amount,0) + coalesce(interest_amount,0) + coalesce(penalty_amount,0) - coalesce(paid_amount,0), 0)) filter (where ${openConds.join(' and ')} and type='despesa'), 0)::text as payable_open,
+       coalesce(sum(greatest(amount - coalesce(discount_amount,0) + coalesce(interest_amount,0) + coalesce(penalty_amount,0) - coalesce(paid_amount,0), 0)) filter (where ${overdueConds.join(' and ')} and type='receita'), 0)::text as overdue_receivable,
+       coalesce(sum(greatest(amount - coalesce(discount_amount,0) + coalesce(interest_amount,0) + coalesce(penalty_amount,0) - coalesce(paid_amount,0), 0)) filter (where ${overdueConds.join(' and ')} and type='despesa'), 0)::text as overdue_payable
      from financial_transactions
      where clinic_id = $1`,
     p,

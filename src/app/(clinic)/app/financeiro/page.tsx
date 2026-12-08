@@ -7,6 +7,8 @@ import { listPatientOptions } from '@/lib/clinic/patients';
 import { listProfessionals } from '@/lib/clinic/professionals';
 import { listUnits } from '@/lib/clinic/units';
 import { settleTransactionAction, cancelTransactionAction, reverseTransactionAction } from '@/lib/clinic/actions/financeiro';
+import { getAgingSummary, listCashSessions, listSuppliers } from '@/lib/clinic/financeiro-etapa2';
+import { createSupplierAction, createInstallmentsAction, openCashSessionAction, closeCashSessionAction, addCashMovementAction } from '@/lib/clinic/actions/financeiro-etapa2';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -49,7 +51,7 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
   const canExport = access.permissions.has('financeiro:export');
   const page = Math.max(1, Number(sp.page ?? '1') || 1);
 
-  const [txResult, summary, categories, patients, professionals, units] = await Promise.all([
+  const [txResult, summary, categories, patients, professionals, units, aging, suppliers, cashSessions] = await Promise.all([
     listTransactionsPage(user.id, user.activeClinicId, {
       type: sp.tipo, status: sp.status, from: sp.de, to: sp.ate,
       unitId: sp.unidade, categoryId: sp.categoria, patientId: sp.paciente, professionalId: sp.profissional,
@@ -60,6 +62,9 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
     listPatientOptions(user.id, user.activeClinicId),
     listProfessionals(user.id, user.activeClinicId),
     listUnits(user.id, user.activeClinicId),
+    getAgingSummary(user.id, user.activeClinicId),
+    listSuppliers(user.id, user.activeClinicId),
+    listCashSessions(user.id, user.activeClinicId),
   ]);
 
   const { items: transactions, total, pageSize } = txResult;
@@ -255,6 +260,94 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
           <span className="px-2">Página {page} / {totalPages}</span>
           <Link href={buildHref(sp, { page: String(Math.min(totalPages, page + 1)) })} aria-disabled={page >= totalPages} className={`rounded-xl border px-3 py-2 font-semibold ${page >= totalPages ? 'pointer-events-none border-line/60 text-ink-300' : 'border-line bg-white hover:bg-sky-25'}`}>Próxima</Link>
         </div>
+      </div>
+
+      <div className="mt-6 grid gap-4 xl:grid-cols-2">
+        <Card>
+          <CardHeader title="Aging (inadimplência / vencimentos)" description="Em aberto por faixa de vencimento (saldo estimado)." />
+          <CardBody className="grid gap-3 sm:grid-cols-2 text-sm">
+            <div className="rounded-xl border border-line p-3"><p className="font-semibold text-navy-900">A receber</p><p>Em dia: {formatCurrency(aging.receivable.current)}</p><p>1-30 dias: {formatCurrency(aging.receivable.d1_30)}</p><p>31-60 dias: {formatCurrency(aging.receivable.d31_60)}</p><p>61+ dias: {formatCurrency(aging.receivable.d61p)}</p></div>
+            <div className="rounded-xl border border-line p-3"><p className="font-semibold text-navy-900">A pagar</p><p>Em dia: {formatCurrency(aging.payable.current)}</p><p>1-30 dias: {formatCurrency(aging.payable.d1_30)}</p><p>31-60 dias: {formatCurrency(aging.payable.d31_60)}</p><p>61+ dias: {formatCurrency(aging.payable.d61p)}</p></div>
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Parcelamento (AP/AR)" description="Gera parcelas mensais como lançamentos rastreáveis." />
+          <CardBody>
+            {canCreate ? (
+              <form action={createInstallmentsAction} className="grid gap-2 sm:grid-cols-2">
+                <Field label="Tipo" htmlFor="ipType"><Select id="ipType" name="type" defaultValue="receita"><option value="receita">Receita</option><option value="despesa">Despesa</option></Select></Field>
+                <Field label="Parcelas" htmlFor="ipCount"><Input id="ipCount" name="installments" type="number" min={2} max={120} defaultValue={2} required /></Field>
+                <Field label="Descrição *" htmlFor="ipDesc" className="sm:col-span-2"><Input id="ipDesc" name="description" required /></Field>
+                <Field label="Valor total (R$) *" htmlFor="ipTotal"><Input id="ipTotal" name="totalAmount" required placeholder="1200,00" /></Field>
+                <Field label="1º vencimento *" htmlFor="ipDue"><Input id="ipDue" name="firstDueDate" type="date" required /></Field>
+                <Field label="Competência" htmlFor="ipComp"><Input id="ipComp" name="competenceDate" type="date" /></Field>
+                <Field label="Fornecedor (nome)" htmlFor="ipSupplier"><Input id="ipSupplier" name="supplierName" /></Field>
+                <Field label="Nº documento" htmlFor="ipDoc"><Input id="ipDoc" name="documentNumber" /></Field>
+                <Field label="Categoria" htmlFor="ipCat"><Select id="ipCat" name="categoryId" defaultValue=""><option value="">Sem</option>{categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+                <div className="sm:col-span-2"><button type="submit" className="rounded-xl bg-navy-900 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-800">Gerar parcelas</button></div>
+              </form>
+            ) : <p className="text-sm text-ink-500">Sem permissão para criar.</p>}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Fornecedores" description="Cadastro simples para contas a pagar." />
+          <CardBody>
+            {canCreate ? (
+              <form action={createSupplierAction} className="grid gap-2 sm:grid-cols-2">
+                <Field label="Nome *" htmlFor="supName"><Input id="supName" name="name" required /></Field>
+                <Field label="Documento" htmlFor="supDoc"><Input id="supDoc" name="document" /></Field>
+                <Field label="E-mail" htmlFor="supEmail"><Input id="supEmail" name="email" type="email" /></Field>
+                <Field label="Telefone" htmlFor="supPhone"><Input id="supPhone" name="phone" /></Field>
+                <div className="sm:col-span-2"><button type="submit" className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25">Salvar fornecedor</button></div>
+              </form>
+            ) : null}
+            {suppliers.length > 0 && <ul className="mt-3 space-y-1 text-sm text-ink-700">{suppliers.slice(0, 10).map((s) => <li key={s.id}>• {s.name}{s.document ? ` (${s.document})` : ''}</li>)}</ul>}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Caixa / Tesouraria" description="Abertura, fechamento e movimentos básicos (sangria/suprimento)." />
+          <CardBody className="space-y-4">
+            {canCreate ? (
+              <form action={openCashSessionAction} className="grid gap-2 sm:grid-cols-2">
+                <Field label="Nome do caixa" htmlFor="cxName"><Input id="cxName" name="name" placeholder="Caixa principal" /></Field>
+                <Field label="Saldo inicial (R$)" htmlFor="cxOpen"><Input id="cxOpen" name="openingAmount" defaultValue="0,00" /></Field>
+                <Field label="Unidade" htmlFor="cxUnit"><Select id="cxUnit" name="unitId" defaultValue=""><option value="">Sem unidade</option>{units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select></Field>
+                <div className="flex items-end"><button type="submit" className="rounded-xl bg-navy-900 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-800">Abrir caixa</button></div>
+              </form>
+            ) : null}
+            {cashSessions.length > 0 ? (
+              <div className="space-y-2">
+                {cashSessions.slice(0, 5).map((s) => (
+                  <div key={s.id} className="rounded-xl border border-line p-3 text-sm">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div><span className="font-semibold text-navy-900">{s.name}</span> <span className="text-ink-400">({s.status})</span> {s.unit_name ? <span className="text-ink-400">• {s.unit_name}</span> : null}</div>
+                      <div className="text-ink-500">Abertura: {formatCurrency(s.opening_amount)} {s.closing_amount ? ` • Fechamento: ${formatCurrency(s.closing_amount)}` : ''}</div>
+                    </div>
+                    {s.status === 'aberto' ? (
+                      <div className="mt-2 grid gap-2 md:grid-cols-2">
+                        <form action={addCashMovementAction} className="flex flex-wrap items-end gap-2">
+                          <input type="hidden" name="sessionId" value={s.id} />
+                          <label className="text-xs">Tipo<select name="type" className="ml-1 rounded border border-line px-2 py-1"><option value="suprimento">Suprimento</option><option value="sangria">Sangria</option><option value="entrada">Entrada</option><option value="saida">Saída</option></select></label>
+                          <label className="text-xs">Valor<input name="amount" className="ml-1 w-24 rounded border border-line px-2 py-1" placeholder="0,00" required /></label>
+                          <label className="text-xs">Desc.<input name="description" className="ml-1 w-36 rounded border border-line px-2 py-1" /></label>
+                          <button type="submit" className="rounded-lg border border-line px-2 py-1 text-xs font-semibold">Lançar</button>
+                        </form>
+                        <form action={closeCashSessionAction} className="flex flex-wrap items-end gap-2">
+                          <input type="hidden" name="sessionId" value={s.id} />
+                          <label className="text-xs">Saldo fechamento<input name="closingAmount" className="ml-1 w-24 rounded border border-line px-2 py-1" placeholder="0,00" /></label>
+                          <button type="submit" className="rounded-lg bg-amber-600 px-2 py-1 text-xs font-semibold text-white">Fechar caixa</button>
+                        </form>
+                      </div>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            ) : <p className="text-sm text-ink-500">Nenhum caixa registrado.</p>}
+          </CardBody>
+        </Card>
       </div>
     </div>
   );

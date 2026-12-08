@@ -7,6 +7,8 @@ import { listPatientOptions } from '@/lib/clinic/patients';
 import { listProfessionals } from '@/lib/clinic/professionals';
 import { listUnits } from '@/lib/clinic/units';
 import { createTransactionAction, updateTransactionAction, cancelTransactionAction, reverseTransactionAction } from '@/lib/clinic/actions/financeiro';
+import { listPayments } from '@/lib/clinic/financeiro-etapa2';
+import { registerPaymentAction } from '@/lib/clinic/actions/financeiro-etapa2';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -40,6 +42,7 @@ export default async function NewTransactionPage({
     listUnits(user.id, user.activeClinicId),
     editId ? getTransactionById(user.id, user.activeClinicId, editId) : Promise.resolve(null),
   ]);
+  const payments = existing ? await listPayments(user.id, user.activeClinicId, existing.id) : [];
 
   const isEdit = Boolean(existing);
   const canMutate = !existing || (existing.status === 'pendente' || existing.status === 'atrasado');
@@ -205,6 +208,30 @@ export default async function NewTransactionPage({
             </Card>
           ) : null}
         </div>
+      ) : null}
+
+      {existing && (existing.status === 'pendente' || existing.status === 'atrasado') ? (
+        <Card className="mt-4">
+          <CardHeader title="Baixa parcial / registrar pagamento" description="Registre liquidações parciais ou totais. O saldo é controlado automaticamente." />
+          <CardBody className="space-y-4">
+            <form action={registerPaymentAction} className="grid gap-3 sm:grid-cols-2">
+              <input type="hidden" name="transactionId" value={existing.id} />
+              <Field label="Valor do pagamento (R$) *" htmlFor="payAmount"><Input id="payAmount" name="amount" required placeholder="0,00" /></Field>
+              <Field label="Data do pagamento *" htmlFor="payDate"><Input id="payDate" name="paidAt" type="date" required defaultValue={new Date().toISOString().slice(0,10)} /></Field>
+              <Field label="Forma" htmlFor="payMethod"><Select id="payMethod" name="paymentMethod" defaultValue={existing.payment_method ?? ''}><option value="">—</option><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="cartao_credito">Cartão crédito</option><option value="cartao_debito">Cartão débito</option><option value="boleto">Boleto</option><option value="transferencia">Transferência</option><option value="outro">Outro</option></Select></Field>
+              <Field label="Observação" htmlFor="payNotes"><Input id="payNotes" name="notes" /></Field>
+              <input type="hidden" name="idempotencyKey" value={crypto.randomUUID()} />
+              <div className="sm:col-span-2"><button type="submit" className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700">Registrar pagamento</button></div>
+            </form>
+            {payments.length > 0 ? (
+              <div className="overflow-auto">
+                <table className="min-w-full text-sm"><thead><tr className="text-left text-ink-400"><th className="py-2 pr-3">Data</th><th className="py-2 pr-3">Valor</th><th className="py-2 pr-3">Forma</th><th className="py-2">Obs.</th></tr></thead>
+                  <tbody>{payments.map((p) => <tr key={p.id} className="border-t border-line/70"><td className="py-2 pr-3">{formatDate(p.paid_at)}</td><td className="py-2 pr-3 font-medium">{formatCurrency(p.amount)}</td><td className="py-2 pr-3">{p.payment_method ?? '—'}</td><td className="py-2">{p.notes ?? '—'}</td></tr>)}</tbody>
+                </table>
+              </div>
+            ) : <p className="text-sm text-ink-500">Nenhum pagamento registrado.</p>}
+          </CardBody>
+        </Card>
       ) : null}
 
       {existing ? (
