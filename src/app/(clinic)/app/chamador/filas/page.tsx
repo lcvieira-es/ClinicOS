@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ButtonLink } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/ui/page-header';
@@ -32,7 +33,7 @@ export default async function FilasPage({
         eyebrow="Chamador"
         title="Central de filas"
         description="Atualização automática via SSE. Chamadas e rechamadas ficam registradas no histórico."
-        actions={<Link href="/app/chamador" className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2 text-[15px] font-bold text-navy-900"><ArrowLeft className="h-4 w-4" /> Voltar</Link>}
+        actions={<ButtonLink href="/app/chamador" variant="outline" size="sm"><ArrowLeft className="h-3.5 w-3.5" />Voltar</ButtonLink>}
       />
       {sp.msg ? <Alert variant="success">{decodeURIComponent(sp.msg)}</Alert> : null}
       {sp.erro ? <Alert variant="danger">{decodeURIComponent(sp.erro)}</Alert> : null}

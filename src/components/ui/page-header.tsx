@@ -15,7 +15,7 @@ export function PageHeader({
   className?: string;
 }) {
   return (
-    <div className={cn('mb-5 flex flex-wrap items-start justify-between gap-4', className)}>
+    <div className={cn('mb-5 flex flex-wrap items-end justify-between gap-4', className)}>
       <div className="min-w-0">
         {eyebrow ? (
           <p className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-ink-400">

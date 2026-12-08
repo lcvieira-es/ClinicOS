@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ButtonLink } from '@/components/ui/button';
+import { ArrowLeft } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
@@ -24,7 +27,7 @@ export default async function AudioPage({
 
   return (
     <div className="animate-fade space-y-5">
-      <PageHeader eyebrow="Chamador" title="Áudio e voz" description="Alerta sonoro e anúncio em português brasileiro via Web Audio e SpeechSynthesis." />
+      <PageHeader eyebrow="Chamador" title="Áudio e voz" description="Alerta sonoro e anúncio em português brasileiro via Web Audio e SpeechSynthesis." actions={<ButtonLink href="/app/chamador" variant="outline" size="sm"><ArrowLeft className="h-3.5 w-3.5" />Voltar</ButtonLink>} />
       {sp.msg ? <Alert variant="success">{decodeURIComponent(sp.msg)}</Alert> : null}
       {sp.erro ? <Alert variant="danger">{decodeURIComponent(sp.erro)}</Alert> : null}
       <Alert variant="info" title="Anúncio">

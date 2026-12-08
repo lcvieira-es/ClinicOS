@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { ButtonLink, Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableEmpty, TableShell, Td, Th } from '@/components/ui/table';
@@ -74,7 +76,7 @@ export default async function NotificationsPage({
       <PageHeader
         eyebrow="Chamador · WhatsApp"
         title="Notificações de chamada"
-        description="Integração oficial WhatsApp Business Platform. Falhas aqui nunca interrompem o painel."
+        description="Integração oficial WhatsApp Business Platform. Falhas aqui nunca interrompem o painel." actions={<ButtonLink href="/app/chamador" variant="outline" size="sm"><ArrowLeft className="h-3.5 w-3.5" />Voltar</ButtonLink>}
       />
       {sp.msg ? <Alert variant="success">{decodeURIComponent(sp.msg)}</Alert> : null}
       {sp.erro ? <Alert variant="danger">{decodeURIComponent(sp.erro)}</Alert> : null}

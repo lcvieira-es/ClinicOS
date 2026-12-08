@@ -64,10 +64,17 @@ async function bootstrapLocalDatabase(): Promise<void> {
   );
 
   if (existing.rows[0]?.present) {
+    const users = await db.query(`select count(*)::int as n from users`);
+    if (Number(users.rows[0]?.n ?? 0) > 0) {
+      return;
+    }
+    console.info('[clinicos] Schema local encontrado sem usuarios; aplicando seed de demonstracao...');
+    await seedDemoData();
+    console.info('[clinicos] Seed local pronto.');
     return;
   }
 
-  console.info('[clinicos] Inicializando banco local (PGlite) e dados de demonstração…');
+  console.info('[clinicos] Inicializando banco local (PGlite) e dados de demonstracao...');
   await applyMigrations();
   await seedDemoData();
   console.info('[clinicos] Banco local pronto.');

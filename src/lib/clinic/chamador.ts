@@ -111,13 +111,14 @@ export interface RoomItem {
   id: string;
   name: string;
   type: string;
+  internal_code: string | null;
   arrow_direction: string | null;
 }
 
 export async function listRooms(ctx: ChamadorCtx): Promise<RoomItem[]> {
   return withTenant(ctx, (tx) =>
     tx.query<RoomItem>(
-      `select id, name, type::text as type, arrow_direction
+      `select id, name, type::text as type, internal_code, arrow_direction
          from clinic_units
         where clinic_id = $1 order by type, name`,
       [ctx.clinicId],
@@ -314,6 +315,9 @@ export interface PanelItem {
   video_url: string | null;
   video_file_name: string | null;
   video_has_content: boolean;
+  bg_image_name: string | null;
+  bg_image_has_content: boolean;
+  theme: Record<string, string>;
   spotlight_seconds: number;
   last_seen_at: string | null;
   has_token: boolean;
@@ -327,7 +331,9 @@ export async function listPanels(ctx: ChamadorCtx): Promise<PanelItem[]> {
       `select p.id, p.name, p.unit_id, u.name as unit_name, p.specialty, p.active,
               p.display_format, p.sound_enabled, p.volume::text as volume,
               p.voice_name, p.speech_rate::text as speech_rate, p.alert_delay_ms,
-              p.repeat_count, p.show_history, p.video_source, p.video_url, p.video_file_name, (p.video_content is not null) as video_has_content, p.spotlight_seconds,
+              p.repeat_count, p.show_history, p.video_source, p.video_url, p.video_file_name, (p.video_content is not null) as video_has_content,
+              p.bg_image_name, (p.bg_image_content is not null) as bg_image_has_content, coalesce(p.theme, '{}'::jsonb) as theme,
+              p.spotlight_seconds,
               to_char(p.last_seen_at at time zone 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI:SS') as last_seen_at,
               exists (select 1 from queue_panel_tokens t where t.panel_id = p.id) as has_token,
               (select max(to_char(t.expires_at at time zone 'America/Sao_Paulo','DD/MM/YYYY HH24:MI'))

@@ -27,7 +27,7 @@ const appointmentSchema = z.object({
   professionalId: z.string().trim().regex(UUID_RE, 'Profissional inválido.'),
   unitId: z.string().trim().regex(UUID_RE, 'Unidade inválida.'),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.'),
-  time: z.string().regex(/^\d{2}:\d{2}$/, 'Horário inválido.'),
+  time: z.string().regex(/^\d{2}:\d{2}(:\d{2})?$/, 'Horário inválido.').transform((v) => v.slice(0, 5)),
   durationMin: z.string().trim().optional(),
   type: z.enum(['consulta', 'retorno', 'procedimento', 'teleconsulta', 'avaliacao']),
   paymentMethod: z
@@ -110,8 +110,9 @@ export async function checkSlotAvailabilityAction(
 
   const professionalId = String(formData.get('professionalId') ?? '').trim();
   const date = String(formData.get('date') ?? '').trim();
-  const time = String(formData.get('time') ?? '').trim();
+  const rawTime = String(formData.get('time') ?? '').trim();
   const durationMin = String(formData.get('durationMin') ?? '30').trim();
+  const time = /^\d{2}:\d{2}(:\d{2})?$/.test(rawTime) ? rawTime.slice(0, 5) : rawTime;
 
   if (!isUuid(professionalId) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) {
     return { error: 'Dados inválidos.' };

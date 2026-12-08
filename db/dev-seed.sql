@@ -132,6 +132,13 @@ join plans p on p.id = pm.plan_id
 where p.slug = 'professional'
 on conflict (clinic_id, module_id) do nothing;
 
+-- Modulos extras para demo local (alem do plano)
+insert into clinic_modules (clinic_id, module_id, enabled, source, activated_at)
+select 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', m.id, true, 'adicional', now()
+from modules m
+where m.key in ('estoque')
+on conflict (clinic_id, module_id) do nothing;
+
 -- Agenda de demonstração ------------------------------------------------------
 insert into appointments
   (id, clinic_id, unit_id, patient_id, professional_id, type, status,

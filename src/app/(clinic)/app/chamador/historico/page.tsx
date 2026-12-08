@@ -1,4 +1,7 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
+import { ButtonLink } from '@/components/ui/button';
+import { ArrowLeft } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
@@ -23,7 +26,7 @@ export default async function HistoricoPage({
   );
   return (
     <div className="animate-fade space-y-5">
-      <PageHeader eyebrow="Chamador" title="Histórico de chamadas" description="Todas as chamadas e rechamadas são preservadas para auditoria." />
+      <PageHeader eyebrow="Chamador" title="Histórico de chamadas" description="Todas as chamadas e rechamadas são preservadas para auditoria." actions={<ButtonLink href="/app/chamador" variant="outline" size="sm"><ArrowLeft className="h-3.5 w-3.5" />Voltar</ButtonLink>} />
       {sp.msg ? <Alert variant="success">{decodeURIComponent(sp.msg)}</Alert> : null}
       {sp.erro ? <Alert variant="danger">{decodeURIComponent(sp.erro)}</Alert> : null}
       <Card>

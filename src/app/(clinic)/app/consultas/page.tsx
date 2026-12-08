@@ -49,8 +49,7 @@ export default async function ConsultasPage({
 
   // Botão de chamada: somente médicos, com módulo clinic_chamador licenciado
   // e permissão de chamada — a action também valida tudo no servidor.
-  const canCallPatient =
-    access.role === 'doctor' && access.permissions.has('clinic_chamador:call');
+  const canCallPatient = access.permissions.has('clinic_chamador:call');
   const chamadorAtivo = canCallPatient
     ? (
         await withTenant(
@@ -105,10 +104,15 @@ export default async function ConsultasPage({
         title="Consultas"
         description={`Atendimentos de ${formatDate(from)} a ${formatDate(to)}`}
         actions={
-          <ButtonLink href="/app/agenda" variant="outline" size="md">
-            <CalendarDays className="h-4 w-4" />
-            Agenda
-          </ButtonLink>
+          <div className="flex gap-2">
+            <ButtonLink href="/app/estoque" variant="outline" size="md">
+              Consumo de estoque
+            </ButtonLink>
+            <ButtonLink href="/app/agenda" variant="outline" size="md">
+              <CalendarDays className="h-4 w-4" />
+              Agenda
+            </ButtonLink>
+          </div>
         }
       />
 
@@ -280,6 +284,12 @@ export default async function ConsultasPage({
                           </button>
                         </form>
                       ) : null}
+                      <a
+                        href={`/app/estoque?refType=appointment&refId=${appointment.id}`}
+                        className="rounded-lg border border-line px-2 py-1 text-[13px] font-semibold text-ink-600 transition hover:bg-sky-50"
+                      >
+                        Consumo
+                      </a>
                     </div>
                   </div>
                 </div>

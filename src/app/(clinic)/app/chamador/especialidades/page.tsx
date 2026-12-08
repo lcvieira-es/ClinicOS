@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { ButtonLink } from '@/components/ui/button';
@@ -34,9 +35,7 @@ export default async function EspecialidadesPage({
         eyebrow="Chamador"
         title="Especialidades"
         description="Conteúdo, prefixo e origem de cada especialidade utilizada nas senhas."
-        actions={canManage ? (
-          <ButtonLink href="/app/chamador/especialidades/novo" size="sm">Nova especialidade</ButtonLink>
-        ) : null}
+        actions={<div className="flex items-center gap-3">{canManage ? <ButtonLink href="/app/chamador/especialidades/novo" size="sm">Nova especialidade</ButtonLink> : null}<ButtonLink href="/app/chamador" variant="outline" size="sm"><ArrowLeft className="h-3.5 w-3.5" />Voltar</ButtonLink></div>}
       />
       {sp.msg ? <Alert variant="success">{decodeURIComponent(sp.msg)}</Alert> : null}
       {sp.erro ? <Alert variant="danger">{decodeURIComponent(sp.erro)}</Alert> : null}

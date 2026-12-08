@@ -347,6 +347,7 @@ const settingSchema = z.object({
   alertDelayMs: integer('Intervalo do anúncio', 0, 10000),
   repeatCount: integer('Repetições', 1, 5),
   showRoom: z.string().optional(),
+  active: z.string().optional(),
 });
 
 export async function saveQueueSettingAction(formData: FormData) {
@@ -357,11 +358,12 @@ export async function saveQueueSettingAction(formData: FormData) {
   const ctx = { userId: access.user.id, clinicId: access.user.activeClinicId };
   try {
     await withTenant(ctx, async (tx) => {
+      const active = d.active === undefined || d.active === '' ? true : d.active === 'true';
       const rows = await tx.query<{ id: string }>(
         `insert into queue_settings
            (clinic_id, unit_id, specialty, prefix, start_number, display_format, show_room,
-            sound_enabled, volume, voice_name, speech_rate, alert_delay_ms, repeat_count, created_by)
-         values ($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::uuid)
+            sound_enabled, volume, voice_name, speech_rate, alert_delay_ms, repeat_count, created_by, active)
+         values ($1,$2::uuid,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::uuid,$15)
          on conflict (clinic_id, coalesce(unit_id,'00000000-0000-0000-0000-000000000000'::uuid), specialty)
            where deleted_at is null
          do update set prefix=excluded.prefix, start_number=excluded.start_number,
@@ -369,13 +371,14 @@ export async function saveQueueSettingAction(formData: FormData) {
            sound_enabled=excluded.sound_enabled, volume=excluded.volume,
            voice_name=excluded.voice_name, speech_rate=excluded.speech_rate,
            alert_delay_ms=excluded.alert_delay_ms, repeat_count=excluded.repeat_count,
+           active=excluded.active,
            updated_at=now(), updated_by=$14::uuid, deleted_at=null
          returning id`,
         [ctx.clinicId, clean(d.unitId), clean(d.specialty) ?? '', d.prefix,
           Number(d.startNumber ?? 1), clean(d.displayFormat) ?? 'full', d.showRoom === 'on',
           d.soundEnabled !== 'false', Number((d.volume ?? '0.8').replace(',', '.')), clean(d.voiceName),
           Number((d.speechRate ?? '1').replace(',', '.')), Number(d.alertDelayMs ?? 1200),
-          Number(d.repeatCount ?? 2), ctx.userId],
+          Number(d.repeatCount ?? 2), ctx.userId, active],
       );
       await audit(tx, ctx, 'save', 'queue_settings', rows[0].id, null, rows[0]);
     });
@@ -461,21 +464,55 @@ const panelSchema = z.object({
   videoSource: z.string().optional(),
   videoUrl: z.string().trim().max(1000, 'URL muito longa.').optional(),
   spotlightSeconds: z.string().optional(),
+  themeFontFamily: z.string().trim().max(80).optional(),
+  themeBgColor: z.string().trim().max(30).optional(),
+  themeHeaderTextColor: z.string().trim().max(30).optional(),
+  themeClockColor: z.string().trim().max(30).optional(),
+  themePanelTitleColor: z.string().trim().max(30).optional(),
+  themePanelLineColor: z.string().trim().max(30).optional(),
+  themeCardBgColor: z.string().trim().max(30).optional(),
+  themeCardTextColor: z.string().trim().max(30).optional(),
+  themeHistoryCardBgColor: z.string().trim().max(30).optional(),
+  themeHistoryCardTextColor: z.string().trim().max(30).optional(),
 });
 
+function buildPanelTheme(d: z.infer<typeof panelSchema>) {
+  const pick = (v: string | undefined) => {
+    const t = (v ?? '').trim();
+    return t || undefined;
+  };
+  const theme: Record<string, string> = {};
+  const fontFamily = pick(d.themeFontFamily); if (fontFamily) theme.fontFamily = fontFamily;
+  const bgColor = pick(d.themeBgColor); if (bgColor) theme.bgColor = bgColor;
+  const headerTextColor = pick(d.themeHeaderTextColor); if (headerTextColor) theme.headerTextColor = headerTextColor;
+  const clockColor = pick(d.themeClockColor); if (clockColor) theme.clockColor = clockColor;
+  const panelTitleColor = pick(d.themePanelTitleColor); if (panelTitleColor) theme.panelTitleColor = panelTitleColor;
+  const panelLineColor = pick(d.themePanelLineColor); if (panelLineColor) theme.panelLineColor = panelLineColor;
+  const cardBgColor = pick(d.themeCardBgColor); if (cardBgColor) theme.cardBgColor = cardBgColor;
+  const cardTextColor = pick(d.themeCardTextColor); if (cardTextColor) theme.cardTextColor = cardTextColor;
+  const historyCardBgColor = pick(d.themeHistoryCardBgColor); if (historyCardBgColor) theme.historyCardBgColor = historyCardBgColor;
+  const historyCardTextColor = pick(d.themeHistoryCardTextColor); if (historyCardTextColor) theme.historyCardTextColor = historyCardTextColor;
+  return JSON.stringify(theme);
+}
+
 function panelParams(d: z.infer<typeof panelSchema>, clinicId: string, userId: string, id?: string) {
-  const source = ['nenhum', 'link', 'arquivo'].includes(d.videoSource ?? '') ? d.videoSource! : 'nenhum';
+  const source = ['link', 'arquivo'].includes(d.videoSource ?? '') ? d.videoSource : 'nenhum';
   let url = clean(d.videoUrl);
   if (source === 'link' && url && !/^https?:\/\//i.test(url)) url = `https://${url}`;
-  const values = [
+  const base = [
     clinicId, clean(d.unitId), clean(d.specialty), d.name, clean(d.location),
     clean(d.displayFormat) ?? 'full', Number(d.showHistory ?? 5), d.soundEnabled !== 'false',
     Number(d.volume ?? 0.8), clean(d.voiceName), Number(d.speechRate ?? 1),
-    Number(d.alertDelayMs ?? 1200), Number(d.repeatCount ?? 2), userId,
-    source, url, Number(d.spotlightSeconds ?? 21),
+    Number(d.alertDelayMs ?? 1200), Number(d.repeatCount ?? 2),
   ];
-  if (id) values.push(id);
-  return values;
+  const sourceUrlSpotlight = [source, url, Number(d.spotlightSeconds ?? 21)];
+  const theme = buildPanelTheme(d);
+  if (id) {
+    // update: $1..$13 base, $14 updated_by, $15 id, $16 source, $17 url, $18 spotlight, $19 theme
+    return [...base, userId, id, ...sourceUrlSpotlight, theme];
+  }
+  // insert: $1..$13 base, $14 source, $15 url, $16 spotlight, $17 theme, $18 created_by
+  return [...base, ...sourceUrlSpotlight, theme, userId];
 }
 
 export async function savePanelAction(formData: FormData) {
@@ -495,16 +532,35 @@ export async function savePanelAction(formData: FormData) {
                location=$5, display_format=$6, show_history=$7, sound_enabled=$8, volume=$9,
                voice_name=$10, speech_rate=$11, alert_delay_ms=$12, repeat_count=$13,
                video_source=$16, video_url=case when $16='arquivo' then video_url else $17 end,
-               spotlight_seconds=$18,
+               spotlight_seconds=$18, theme=$19::jsonb,
                updated_at=now(), updated_by=$14::uuid
              where id=$15::uuid and clinic_id=$1 returning id`, values)
         : await tx.query<{ id: string }>(
             `insert into queue_panels
                (clinic_id, unit_id, specialty, name, location, display_format, show_history,
-                sound_enabled, volume, voice_name, speech_rate, alert_delay_ms, repeat_count, video_source, video_url, spotlight_seconds, created_by)
-             values ($1,case when $2='' then null else $2::uuid end,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::uuid)
-             returning id`, values.slice(0, 13).concat([values[14], values[15], values[16], values[13]]));
-      await audit(tx, ctx, id ? 'update' : 'create', 'queue_panels', rows[0].id, null, rows[0]);
+                sound_enabled, volume, voice_name, speech_rate, alert_delay_ms, repeat_count, video_source, video_url, spotlight_seconds, theme, created_by)
+             values ($1,case when $2='' then null else $2::uuid end,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17::jsonb,$18::uuid)
+             returning id`, values);
+      const panelId = rows[0].id;
+      const bgImage = formData.get('bgImage');
+      if (bgImage instanceof File && bgImage.size > 0) {
+        if (!bgImage.type.startsWith('image/')) throw new ActionError('A imagem de fundo deve ser um arquivo de imagem.');
+        if (bgImage.size > 5 * 1024 * 1024) throw new ActionError('A imagem de fundo deve ter no máximo 5 MB.');
+        const bytes = Buffer.from(await bgImage.arrayBuffer());
+        await tx.query(
+          `update queue_panels set bg_image_name=$3, bg_image_mime=$4, bg_image_content=$5, updated_at=now()
+            where id=$1::uuid and clinic_id=$2`,
+          [panelId, ctx.clinicId, bgImage.name.slice(0, 180), bgImage.type.slice(0, 80), bytes],
+        );
+      }
+      if (String(formData.get('clearBgImage') ?? '') === 'true') {
+        await tx.query(
+          `update queue_panels set bg_image_name=null, bg_image_mime=null, bg_image_content=null, updated_at=now()
+            where id=$1::uuid and clinic_id=$2`,
+          [panelId, ctx.clinicId],
+        );
+      }
+      await audit(tx, ctx, id ? 'update' : 'create', 'queue_panels', panelId, null, { id: panelId });
     });
     ok(id ? 'Painel atualizado.' : 'Painel cadastrado.', `${BACK}/paineis`);
   } catch (error) {

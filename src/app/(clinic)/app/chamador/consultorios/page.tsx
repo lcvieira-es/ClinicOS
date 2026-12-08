@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ArrowLeft } from 'lucide-react';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
+import { ButtonLink, Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Field, Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { Table, TableEmpty, TableShell, Td, Th } from '@/components/ui/table';
 import { ArrowDirectionIcon, ArrowDirectionPicker } from '@/components/clinic/arrow-direction-picker';
-import { createRoomAction, updateRoomDirectionAction } from '@/lib/clinic/actions/chamador';
+import { createRoomAction } from '@/lib/clinic/actions/chamador';
 import { requireModule } from '@/lib/clinic/module-guard';
 import { AccessRestricted } from '@/components/feedback/access-restricted';
 import { listRooms } from '@/lib/clinic/chamador';
@@ -29,17 +30,18 @@ export default async function ConsultoriosPage({
 
   return (
     <div className="animate-fade space-y-5">
-      <PageHeader eyebrow="Chamador" title="Consultórios e unidades" description="Cada unidade possui filas e numeração independentes." actions={<Link href="/app/unidades" className="text-[15px] font-bold text-navy-900 hover:underline">Gerenciar unidades →</Link>} />
+      <PageHeader eyebrow="Chamador" title="Consultórios e unidades" description="Cada unidade possui filas e numeração independentes." actions={<div className="flex items-center gap-3"><ButtonLink href="/app/unidades" variant="primary" size="sm">Gerenciar unidades</ButtonLink><ButtonLink href="/app/chamador" variant="outline" size="sm"><ArrowLeft className="h-3.5 w-3.5" />Voltar</ButtonLink></div>} />
       {sp.msg ? <Alert variant="success">{decodeURIComponent(sp.msg)}</Alert> : null}
       {sp.erro ? <Alert variant="danger">{decodeURIComponent(sp.erro)}</Alert> : null}
       <Card>
         <CardHeader title="Unidades e consultórios" description={`${rooms.length} unidade(s)`} />
         <CardBody>
-          <TableShell><Table><thead><tr><Th>Nome</Th><Th>Tipo</Th><Th>Direção no painel</Th><Th>Situação</Th></tr></thead><tbody>
-            {rooms.length === 0 ? <TableEmpty colSpan={4}>Nenhuma unidade cadastrada.</TableEmpty> : rooms.map((r) => (
+          <TableShell><Table><thead><tr><Th>Nome</Th><Th>Tipo</Th><Th>Especialidades</Th><Th>Direção no painel</Th><Th>Situação</Th></tr></thead><tbody>
+            {rooms.length === 0 ? <TableEmpty colSpan={5}>Nenhuma unidade cadastrada.</TableEmpty> : rooms.map((r) => (
               <tr key={r.id}>
                 <Td className="font-semibold text-navy-900">{r.name}</Td>
                 <Td><Badge tone={r.type === 'consultorio' ? 'mint' : 'navy'}>{r.type}</Badge></Td>
+                <Td>{r.internal_code ?? '—'}</Td>
                 <Td>
                   {r.arrow_direction ? (
                     <span className="inline-flex items-center gap-2 text-[13px] font-semibold text-navy-900">
@@ -52,21 +54,6 @@ export default async function ConsultoriosPage({
               </tr>
             ))}
           </tbody></Table></TableShell>
-
-          {isAdmin && rooms.length > 0 ? (
-            <div className="mt-5 space-y-4 border-t border-line pt-4">
-              <h3 className="text-[16px] font-bold text-navy-900">Direção da seta por consultório</h3>
-              <p className="text-[13px] text-ink-500">Disponível apenas para administradores. A seta piscante aparece no painel público quando a senha for chamada.</p>
-              {rooms.map((r) => (
-                <form key={r.id} action={updateRoomDirectionAction} className="rounded-2xl border border-line bg-slate-50/60 p-4 space-y-3">
-                  <input type="hidden" name="id" value={r.id} />
-                  <p className="text-[14px] font-bold text-navy-900">{r.name}</p>
-                  <ArrowDirectionPicker defaultValue={r.arrow_direction} />
-                  <Button type="submit" variant="secondary">Salvar direção</Button>
-                </form>
-              ))}
-            </div>
-          ) : null}
 
           {canManage ? (
             <div className="mt-5 border-t border-line pt-4">

@@ -26,11 +26,35 @@ interface Snapshot {
   videoSource: string;
   videoUrl: string | null;
   videoFileName: string | null;
+  bgImageName?: string | null;
+  bgImageHasContent?: boolean;
+  theme?: Record<string, string>;
   panelId: string;
   spotlightSeconds: number;
   serverTime: string;
 }
 
+
+function toEmbedUrl(raw: string): string {
+  try {
+    const u = new URL(raw);
+    const host = u.hostname.replace(/^www./, '').replace(/^m./, '');
+    if (host === 'youtu.be') {
+      const id = u.pathname.split('/').filter(Boolean)[0];
+      if (id) return `https://www.youtube.com/embed/${id}`;
+    }
+    if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+      if (u.pathname.startsWith('/embed/')) return raw;
+      const shorts = u.pathname.match(/^\/shorts\/([^/?#]+)/);
+      if (shorts?.[1]) return `https://www.youtube.com/embed/${shorts[1]}`;
+      const v = u.searchParams.get('v');
+      if (v) return `https://www.youtube.com/embed/${v}`;
+    }
+  } catch {
+    // mantém URL original
+  }
+  return raw;
+}
 export function PainelDisplay({ token }: { token: string }) {
   const [data, setData] = useState<Snapshot | null>(null);
   const [connected, setConnected] = useState(false);
@@ -63,6 +87,35 @@ export function PainelDisplay({ token }: { token: string }) {
     } catch { /* áudio indisponível */ }
   }, [volume]);
 
+  const pickVoice = useCallback((lang: string, voiceName: string | null) => {
+    const voices = window.speechSynthesis.getVoices();
+    if (!voices.length) return undefined;
+    if (voiceName) {
+      const exact = voices.find((v) => v.name === voiceName);
+      if (exact) return exact;
+    }
+    const norm = (v: string) => v.toLowerCase().replace('_', '-');
+    const target = norm(lang);
+    const prefix = target.split('-')[0];
+    const sameLang = voices.filter((v) => norm(v.lang) === target);
+    const samePrefix = voices.filter((v) => norm(v.lang).startsWith(prefix));
+    const pool = sameLang.length ? sameLang : samePrefix.length ? samePrefix : voices;
+    const isNatural = (n: string) => /natural|neural|online|google|premium|enhanced/i.test(n);
+    const isFemale = (n: string) => /female|femin|francisca|thalita|maria|luciana|vit[oó]ria|helo[ií]sa|camila|let[ií]cia|fernanda|ana|helena|juliana|yara|luana|gabriela/i.test(n);
+    const isMale = (n: string) => /(?<!fe)\bmale\b|mascul|daniel|ant[oô]nio|ricardo|jo[aã]o|pedro|miguel/i.test(n);
+    const score = (v: SpeechSynthesisVoice) => {
+      let points = 0;
+      const name = v.name;
+      if (sameLang.includes(v)) points += 10;
+      if (isNatural(name)) points += 6;
+      if (isFemale(name)) points += 5;
+      if (isMale(name)) points -= 4;
+      if (norm(v.lang) === target) points += 2;
+      return points;
+    };
+    return [...pool].sort((a, b) => score(b) - score(a))[0];
+  }, []);
+
   const speak = useCallback((text: string) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     const run = () => {
@@ -75,11 +128,7 @@ export function PainelDisplay({ token }: { token: string }) {
       utterance.lang = lang;
       utterance.rate = data?.rate ?? 1;
       utterance.volume = volume;
-      const voices = window.speechSynthesis.getVoices();
-      const prefix = lang.split('-')[0].toLowerCase();
-      const chosen = (data?.voiceName && voices.find((v) => v.name === data.voiceName))
-        || voices.find((v) => v.lang.toLowerCase().replace('_', '-') === lang.toLowerCase())
-        || voices.find((v) => v.lang.toLowerCase().startsWith(prefix));
+      const chosen = pickVoice(lang, data?.voiceName ?? null);
       if (chosen) utterance.voice = chosen;
       utterance.onend = () => { speaking.current = false; run(); };
       utterance.onerror = () => { speaking.current = false; run(); };
@@ -87,7 +136,7 @@ export function PainelDisplay({ token }: { token: string }) {
     };
     queue.current.push(text);
     run();
-  }, [data?.rate, data?.voiceName, data?.language, volume]);
+  }, [data?.rate, data?.voiceName, data?.language, volume, pickVoice]);
 
   const announce = useCallback((snapshot: Snapshot) => {
     if (!snapshot.ticket || !snapshot.patient) return;
@@ -183,28 +232,43 @@ export function PainelDisplay({ token }: { token: string }) {
     ? (data.format === 'short' ? data.patient.split(' ').slice(0, 2).join(' ') : data.patient)
     : '';
 
+  const theme = data?.theme ?? {};
+  const fontFamily = theme.fontFamily || undefined;
+  const bgImage = data?.bgImageHasContent && data.panelId ? `/api/chamador/bg/${data.panelId}?token=${encodeURIComponent(token)}` : null;
+  const rootStyle = {
+    ...(fontFamily ? { fontFamily } : {}),
+    ...(theme.bgColor ? { backgroundColor: theme.bgColor } : {}),
+    ...(bgImage ? { backgroundImage: `url(${bgImage})`, backgroundSize: 'cover', backgroundPosition: 'center' } : {}),
+  } as React.CSSProperties;
+  const headerStyle = theme.headerTextColor ? { color: theme.headerTextColor } : undefined;
+  const clockStyle = theme.clockColor ? { color: theme.clockColor } : undefined;
+  const titleStyle = theme.panelTitleColor ? { color: theme.panelTitleColor } : undefined;
+  const lineStyle = theme.panelLineColor ? { backgroundColor: theme.panelLineColor } : undefined;
+  const cardStyle = (theme.cardBgColor || theme.cardTextColor) ? { backgroundColor: theme.cardBgColor || undefined, color: theme.cardTextColor || undefined } : undefined;
+  const historyCardStyle = (theme.historyCardBgColor || theme.historyCardTextColor) ? { backgroundColor: theme.historyCardBgColor || undefined, color: theme.historyCardTextColor || undefined } : undefined;
+
   return (
-    <div className="flex min-h-screen flex-col bg-navy-950 text-white">
-      <header className="grid grid-cols-3 items-center gap-4 border-b border-white/10 px-8 py-5">
+    <div className="flex min-h-screen flex-col bg-navy-950 text-white" style={rootStyle}>
+      <header className="grid grid-cols-3 items-center gap-4 py-5 pl-8 pr-[25px]">
         <div className="flex items-center gap-3 justify-self-start">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-mint-400 text-navy-950">
             <span className="text-xl font-bold">C</span>
           </div>
-          <p className="text-[26px] font-bold tracking-tight">ClinicOS</p>
+          <p className="text-[26px] font-bold tracking-tight" style={headerStyle}>ClinicOS</p>
         </div>
         <div className="flex items-center gap-3 justify-self-center text-center">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-mint-400">
             <span className="text-xl font-bold">C</span>
           </div>
           <div>
-            <p className="text-[26px] font-bold tracking-tight">{data?.clinic ?? 'ClinicOS'}</p>
-            <p className="text-[15px] text-white/50">{data?.panel ?? 'Painel de chamadas'}</p>
+            <p className="text-[26px] font-bold tracking-tight" style={headerStyle}>{data?.clinic ?? 'ClinicOS'}</p>
+            <p className="text-[15px] text-white/50" style={headerStyle ? { ...headerStyle, opacity: 0.7 } : undefined}>{data?.panel ?? 'Painel de chamadas'}</p>
           </div>
         </div>
         <div className="flex items-center gap-4 justify-self-end">
           <Badge status={connected ? 'conectado' : 'desconectado'} />
           <div className="text-right">
-            <p className="font-mono text-[26px] font-bold">{data?.serverTime ?? '--/--/---- --:--'}</p>
+            <p className="font-mono text-[26px] font-bold" style={clockStyle}>{data?.serverTime ? data.serverTime.replace(/(\d{2}:\d{2}):\d{2}(?:\s*)?$/, '$1').trim() : '--/--/---- --:--'}</p>
             <p className="text-[16px] text-white/50">A Evolução inteligente na gestão de clínicas.</p>
           </div>
         </div>
@@ -224,49 +288,59 @@ export function PainelDisplay({ token }: { token: string }) {
       ) : null}
 
       <main className="flex flex-1 flex-col lg:flex-row lg:min-h-0">
-        <section className="relative flex min-h-[38vh] w-full flex-col items-center justify-center overflow-hidden border-b border-white/10 p-4 lg:mt-4 lg:h-[80.5vh] lg:min-h-0 lg:w-[63%] lg:self-start lg:border-b-0 lg:border-r lg:p-6">
-          {data?.videoSource === 'link' && data.videoUrl ? (
-            <iframe
-              src={data.videoUrl.includes('?') ? `${data.videoUrl}&enablejsapi=1` : `${data.videoUrl}?enablejsapi=1`}
-              title="Vídeo institucional"
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
-              ref={iframeRef}
-              referrerPolicy="strict-origin-when-cross-origin"
-              className="h-full min-h-[240px] w-full rounded-2xl border border-white/10 lg:absolute lg:inset-0 lg:h-full lg:min-h-0 lg:rounded-none lg:border-0"
-            />
-          ) : data?.videoSource === 'arquivo' && data.videoFileName && data.panelId ? (
+        <section className="relative flex min-h-[38vh] w-full flex-col items-center justify-center overflow-hidden border-b border-white/10 p-4 lg:mt-4 lg:ml-[5px] lg:h-[80.5vh] lg:min-h-0 lg:w-[calc(63%-20px)] lg:self-start lg:border-b-0 lg:p-6">
+          {data?.videoSource === 'link' && data.videoUrl ? (() => {
+            const embed = toEmbedUrl(data.videoUrl);
+            const src = embed.includes('?') ? `${embed}&enablejsapi=1` : `${embed}?enablejsapi=1`;
+            return (
+              <iframe
+                src={src}
+                title="Vídeo institucional"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+                ref={iframeRef}
+                referrerPolicy="strict-origin-when-cross-origin"
+                className="h-full min-h-[240px] w-full rounded-[25px] border-0 lg:h-full lg:min-h-0"
+              />
+            );
+          })() : data?.videoSource === 'arquivo' && data.videoFileName && data.panelId ? (
             <VideoFile ref={videoRef} panelId={data.panelId} token={token} fileName={data.videoFileName} />
           ) : (
-            <div className="flex h-full w-full flex-col items-center justify-center rounded-2xl border border-dashed border-white/10 bg-white/[0.02] text-center">
+            <div className="flex h-full w-full flex-col items-center justify-center rounded-[25px] border border-dashed border-white/10 bg-white/[0.02] text-center">
               <p className="text-[clamp(18px,2vw,30px)] font-semibold text-white/60">Vídeo institucional</p>
               <p className="mt-2 text-[14px] text-white/35">Configure o vídeo na tela de painéis do Chamador.</p>
             </div>
           )}
         </section>
 
-        <aside className="flex w-full flex-col gap-3 p-4 lg:w-[37%] lg:p-6">
-          <p className="text-[clamp(18px,1.6vw,28px)] font-bold uppercase tracking-[0.12em] text-white/90">Chamadas</p>
+        <aside className="flex w-full flex-col gap-3 p-4 lg:w-[37%] lg:pb-6 lg:pl-0 lg:pr-[15px] lg:pt-[35px]">
+          <div className="flex items-center gap-[25px]">
+            <p className="shrink-0 text-[clamp(18px,1.6vw,28px)] font-bold uppercase tracking-[0.12em] text-white/90" style={titleStyle}>Chamadas</p>
+            <span className="h-[3px] flex-1 bg-mint-400/50" style={lineStyle} aria-hidden />
+          </div>
 
           {data?.ticket ? (
-            <div className="shrink-0 rounded-2xl bg-mint-400 p-4 text-navy-900 shadow-[0_8px_30px_-10px_rgba(15,252,190,0.8)]">
+            <div className="shrink-0 rounded-[21px] bg-mint-400 p-4 text-navy-900 shadow-[0_8px_30px_-10px_rgba(15,252,190,0.8)]" style={cardStyle}>
               <p className="text-[clamp(24px,1.1vw,20px)] font-bold uppercase tracking-widest">Senha atual</p>
               <p className="mt-1 font-mono text-[clamp(40px,5vw,90px)] font-black leading-none tracking-tight">{data.ticket}</p>
               <p className="mt-2 truncate text-[clamp(42px,1.8vw,32px)] font-bold">{displayName}</p>
               {data.room ? <p className="mt-1 text-[clamp(32px,1.1vw,20px)]">{data.room}</p> : null}
             </div>
           ) : (
-            <div className="shrink-0 rounded-2xl border border-white/10 bg-white/[0.04] p-4 text-center text-white/50">
+            <div className="shrink-0 rounded-[21px] border border-white/10 bg-white/[0.04] p-4 text-center text-white/50" style={cardStyle}>
               Aguardando próxima chamada
             </div>
           )}
 
           {data?.history && data.history.length > 0 ? (
             <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
-              <p className="text-[clamp(18px,1vw,18px)] uppercase tracking-widest text-white/90">Últimas chamadas</p>
+              <div className="-mr-[15px] flex items-center gap-[25px]">
+              <p className="shrink-0 text-[clamp(18px,1vw,18px)] uppercase tracking-widest text-white/90" style={titleStyle}>Últimas chamadas</p>
+              <span className="h-[3px] flex-1 bg-mint-400/50" style={lineStyle} aria-hidden />
+            </div>
               <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden">
                 {data.history.slice(0, 4).map((c, i) => (
-                  <div key={i} className="flex min-h-[9px] flex-col justify-center rounded-xl bg-navy-900 px-4 py-1 text-white ring-1 ring-white/10">
+                  <div key={i} className="flex min-h-[9px] flex-col justify-center rounded-[17px] bg-navy-900 px-4 py-1 text-white ring-1 ring-white/10" style={historyCardStyle}>
                     <p className="truncate font-mono text-[clamp(40px,1.4vw,26px)] font-bold text-white">{c.ticket}</p>
                     <p className="truncate text-[clamp(42px,1vw,18px)] text-white/80">{c.patient}</p>
                   </div>
@@ -317,7 +391,7 @@ const VideoFile = forwardRef<HTMLVideoElement, { panelId: string; token: string;
       muted
       loop
       playsInline
-      className="h-full min-h-[240px] w-full rounded-2xl border border-white/10 object-contain lg:absolute lg:inset-0 lg:h-full lg:min-h-0 lg:rounded-none lg:border-0"
+      className="h-full min-h-[240px] w-full rounded-[25px] border-0 object-contain lg:h-full lg:min-h-0"
     />
   );
   },
