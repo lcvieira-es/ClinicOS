@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { withTenant } from '@/lib/db';
+import { getFinancialSummaryTx } from '@/lib/clinic/financeiro';
 
 export interface ClinicDashboardMetrics {
   todayTotal: number;
@@ -98,34 +99,11 @@ export async function getClinicDashboardMetrics(
     let payableOpen = 0;
 
     if (includeFinance) {
-      const financeRows = await tx.query<{
-        revenue_month: string;
-        expense_month: string;
-        receivable_open: string;
-        payable_open: string;
-      }>(
-        `select
-           coalesce(sum(amount) filter (
-             where type = 'receita' and status = 'pago'
-               and paid_at >= date_trunc('month', current_date)::date
-           ), 0)::text as revenue_month,
-           coalesce(sum(amount) filter (
-             where type = 'despesa' and status = 'pago'
-               and paid_at >= date_trunc('month', current_date)::date
-           ), 0)::text as expense_month,
-           coalesce(sum(amount) filter (
-             where type = 'receita' and status in ('pendente', 'atrasado')
-           ), 0)::text as receivable_open,
-           coalesce(sum(amount) filter (
-             where type = 'despesa' and status in ('pendente', 'atrasado')
-           ), 0)::text as payable_open
-         from financial_transactions`,
-      );
-      const finance = financeRows[0];
-      revenueMonth = Number(finance?.revenue_month ?? 0);
-      expenseMonth = Number(finance?.expense_month ?? 0);
-      receivableOpen = Number(finance?.receivable_open ?? 0);
-      payableOpen = Number(finance?.payable_open ?? 0);
+      const finance = await getFinancialSummaryTx(tx, clinicId);
+      revenueMonth = finance.revenueMonth;
+      expenseMonth = finance.expenseMonth;
+      receivableOpen = finance.receivableOpen;
+      payableOpen = finance.payableOpen;
     }
 
     const todayTotal = appointment?.today_total ?? 0;

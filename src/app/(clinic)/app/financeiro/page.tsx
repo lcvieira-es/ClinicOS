@@ -1,14 +1,13 @@
 import Link from 'next/link';
-import { Plus, Wallet } from 'lucide-react';
+import { Plus, Wallet, Pencil, RotateCcw, Ban } from 'lucide-react';
 import { requireModule } from '@/lib/clinic/module-guard';
 import { AccessRestricted } from '@/components/feedback/access-restricted';
-import { listTransactions, getFinancialSummary, listFinancialCategories } from '@/lib/clinic/financeiro';
+import { listTransactionsPage, getFinancialSummary, listFinancialCategories, canCancelTransaction, canEditTransaction, canReverseTransaction, canSettleTransaction } from '@/lib/clinic/financeiro';
 import { listPatientOptions } from '@/lib/clinic/patients';
 import { listProfessionals } from '@/lib/clinic/professionals';
 import { listUnits } from '@/lib/clinic/units';
-import { createTransactionAction, settleTransactionAction, deleteTransactionAction } from '@/lib/clinic/actions/financeiro';
+import { settleTransactionAction, cancelTransactionAction, reverseTransactionAction } from '@/lib/clinic/actions/financeiro';
 import { PageHeader } from '@/components/ui/page-header';
-import { DeleteConfirm } from '@/components/clinic/delete-confirm';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
 import { Badge, StatusBadge } from '@/components/ui/badge';
@@ -21,18 +20,23 @@ import { formatCurrency, formatDate } from '@/lib/format';
 
 export const metadata = { title: 'Financeiro' };
 
-export default async function FinanceiroPage({
-  searchParams,
-}: {
-  searchParams: Promise<{
-    tipo?: string;
-    status?: string;
-    de?: string;
-    ate?: string;
-    msg?: string;
-    erro?: string;
-  }>;
-}) {
+type Sp = {
+  tipo?: string; status?: string; de?: string; ate?: string; unidade?: string; categoria?: string;
+  paciente?: string; profissional?: string; q?: string; page?: string; msg?: string; erro?: string;
+};
+
+function buildHref(sp: Sp, patch: Record<string, string | undefined>) {
+  const q = new URLSearchParams();
+  const merged = { ...sp, ...patch };
+  for (const [k, v] of Object.entries(merged)) {
+    if (!v || k === 'msg' || k === 'erro') continue;
+    q.set(k, v);
+  }
+  const s = q.toString();
+  return s ? `/app/financeiro?${s}` : '/app/financeiro';
+}
+
+export default async function FinanceiroPage({ searchParams }: { searchParams: Promise<Sp> }) {
   const access = await requireModule('financeiro');
   if (!access.allowed) {
     return <AccessRestricted homeHref="/app/painel" homeLabel="Voltar ao painel" />;
@@ -42,14 +46,14 @@ export default async function FinanceiroPage({
   const user = access.user;
   const canCreate = access.permissions.has('financeiro:create');
   const canEdit = access.permissions.has('financeiro:edit');
-  const canDelete = access.permissions.has('financeiro:delete');
+  const canExport = access.permissions.has('financeiro:export');
+  const page = Math.max(1, Number(sp.page ?? '1') || 1);
 
-  const [transactions, summary, categories, patients, professionals, units] = await Promise.all([
-    listTransactions(user.id, user.activeClinicId, {
-      type: sp.tipo,
-      status: sp.status,
-      from: sp.de,
-      to: sp.ate,
+  const [txResult, summary, categories, patients, professionals, units] = await Promise.all([
+    listTransactionsPage(user.id, user.activeClinicId, {
+      type: sp.tipo, status: sp.status, from: sp.de, to: sp.ate,
+      unitId: sp.unidade, categoryId: sp.categoria, patientId: sp.paciente, professionalId: sp.profissional,
+      q: sp.q, page, pageSize: 20,
     }),
     getFinancialSummary(user.id, user.activeClinicId),
     listFinancialCategories(user.id, user.activeClinicId),
@@ -58,165 +62,179 @@ export default async function FinanceiroPage({
     listUnits(user.id, user.activeClinicId),
   ]);
 
+  const { items: transactions, total, pageSize } = txResult;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
   return (
     <div className="animate-fade">
       <PageHeader
         eyebrow="Gestão"
         title="Financeiro"
-        description="Lançamentos de receitas e despesas."
+        description="Lançamentos de receitas e despesas com rastreabilidade."
         actions={
-          canCreate ? (
-            <ButtonLink href="/app/financeiro/novo" size="md">
-              <Plus className="h-4 w-4" />
-              Novo lançamento
-            </ButtonLink>
-          ) : null
+          <div className="flex flex-wrap gap-2">
+            {canExport ? (
+              <a className="inline-flex items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25" href="/api/financeiro/export?type=transactions">Exportar (CSV)</a>
+            ) : null}
+            {canCreate ? (
+              <ButtonLink href="/app/financeiro/novo" size="md">
+                <Plus className="h-4 w-4" />
+                Novo lançamento
+              </ButtonLink>
+            ) : null}
+          </div>
         }
       />
 
-      {sp.erro ? (
-        <Alert variant="danger" className="mb-4">
-          {decodeURIComponent(sp.erro)}
-        </Alert>
-      ) : null}
-      {sp.msg ? (
-        <Alert variant="success" className="mb-4">
-          {decodeURIComponent(sp.msg)}
-        </Alert>
-      ) : null}
+      {sp.erro ? <Alert variant="danger" className="mb-4">{decodeURIComponent(sp.erro)}</Alert> : null}
+      {sp.msg ? <Alert variant="success" className="mb-4">{decodeURIComponent(sp.msg)}</Alert> : null}
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Receitas do mês" value={formatCurrency(summary.revenueMonth)} icon={Wallet} tone="success" />
-        <StatCard label="Despesas do mês" value={formatCurrency(summary.expenseMonth)} icon={Wallet} tone="danger" />
-        <StatCard label="A receber" value={formatCurrency(summary.receivableOpen)} icon={Wallet} tone="warning" />
-        <StatCard label="A pagar" value={formatCurrency(summary.payableOpen)} icon={Wallet} tone="info" />
+        <StatCard label="Receitas do mês (realizadas)" value={formatCurrency(summary.revenueMonth)} icon={Wallet} tone="success" />
+        <StatCard label="Despesas do mês (realizadas)" value={formatCurrency(summary.expenseMonth)} icon={Wallet} tone="danger" />
+        <StatCard label="A receber (em aberto)" value={formatCurrency(summary.receivableOpen)} hint={`Vencido: ${formatCurrency(summary.overdueReceivable)}`} icon={Wallet} tone="warning" />
+        <StatCard label="A pagar (em aberto)" value={formatCurrency(summary.payableOpen)} hint={`Vencido: ${formatCurrency(summary.overduePayable)}`} icon={Wallet} tone="info" />
       </div>
 
       <Card className="mt-5">
         <CardBody className="!p-4">
-          <form method="get" action="/app/financeiro" className="flex flex-wrap items-end gap-2">
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold uppercase tracking-wide text-ink-400">
-                De
-              </label>
-              <Input name="de" type="date" defaultValue={sp.de ?? ''} className="min-w-[150px]" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold uppercase tracking-wide text-ink-400">
-                Até
-              </label>
-              <Input name="ate" type="date" defaultValue={sp.ate ?? ''} className="min-w-[150px]" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold uppercase tracking-wide text-ink-400">
-                Tipo
-              </label>
-              <Select name="tipo" defaultValue={sp.tipo ?? ''} aria-label="Tipo" className="min-w-[140px]">
+          <form method="get" action="/app/financeiro" className="grid gap-2 md:grid-cols-4 xl:grid-cols-8 items-end">
+            <Field label="De" htmlFor="de"><Input id="de" name="de" type="date" defaultValue={sp.de ?? ''} /></Field>
+            <Field label="Até" htmlFor="ate"><Input id="ate" name="ate" type="date" defaultValue={sp.ate ?? ''} /></Field>
+            <Field label="Tipo" htmlFor="tipo">
+              <Select id="tipo" name="tipo" defaultValue={sp.tipo ?? ''}>
                 <option value="">Todos os tipos</option>
                 <option value="receita">Receita</option>
                 <option value="despesa">Despesa</option>
               </Select>
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="text-[10px] font-bold uppercase tracking-wide text-ink-400">
-                Status
-              </label>
-              <Select name="status" defaultValue={sp.status ?? ''} aria-label="Status" className="min-w-[140px]">
+            </Field>
+            <Field label="Status" htmlFor="status">
+              <Select id="status" name="status" defaultValue={sp.status ?? ''}>
                 <option value="">Todos os status</option>
                 <option value="pendente">Pendente</option>
                 <option value="pago">Pago</option>
                 <option value="atrasado">Atrasado</option>
                 <option value="cancelado">Cancelado</option>
               </Select>
+            </Field>
+            <Field label="Unidade" htmlFor="unidade">
+              <Select id="unidade" name="unidade" defaultValue={sp.unidade ?? ''}>
+                <option value="">Todas</option>
+                {units.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Categoria" htmlFor="categoria">
+              <Select id="categoria" name="categoria" defaultValue={sp.categoria ?? ''}>
+                <option value="">Todas</option>
+                {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Paciente" htmlFor="paciente">
+              <Select id="paciente" name="paciente" defaultValue={sp.paciente ?? ''}>
+                <option value="">Todos</option>
+                {patients.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </Select>
+            </Field>
+            <Field label="Profissional" htmlFor="profissional">
+              <Select id="profissional" name="profissional" defaultValue={sp.profissional ?? ''}>
+                <option value="">Todos</option>
+                {professionals.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
+              </Select>
+            </Field>
+            <div className="md:col-span-3 xl:col-span-6">
+              <Field label="Busca (descrição/observação)" htmlFor="q"><Input id="q" name="q" defaultValue={sp.q ?? ''} placeholder="Ex.: consulta, aluguel..." /></Field>
             </div>
-            <button
-              type="submit"
-              className="inline-flex h-9 items-center justify-center gap-2 rounded-xl bg-navy-900 px-4 text-xs font-semibold text-white transition hover:bg-navy-800"
-            >
-              Filtrar
-            </button>
+            <div className="md:col-span-1 xl:col-span-2 flex gap-2">
+              <button type="submit" className="inline-flex h-10 items-center justify-center rounded-xl bg-navy-900 px-4 text-sm font-semibold text-white hover:bg-navy-800">Filtrar</button>
+              <Link href="/app/financeiro" className="inline-flex h-10 items-center justify-center rounded-xl border border-line bg-white px-4 text-sm font-semibold text-ink-700 hover:bg-sky-25">Limpar</Link>
+            </div>
           </form>
         </CardBody>
       </Card>
 
       <Card className="mt-4">
-        <CardHeader title="Lançamentos" description={`${transactions.length} registro(s)`} />
+        <CardHeader title="Lançamentos" description={`${total} registro(s) • página ${page} de ${totalPages}`} />
         <CardBody className="p-0">
           {transactions.length === 0 ? (
-            <EmptyState
-              icon={Wallet}
-              title="Nenhum lançamento encontrado"
-              description="Crie um novo lançamento para começar."
-              className="py-8"
-            />
+            <EmptyState icon={Wallet} title="Nenhum lançamento encontrado" description="Ajuste os filtros ou crie um novo lançamento." className="py-8" />
           ) : (
             <TableShell>
               <Table>
                 <thead>
                   <tr>
-                    <Th className="text-[16px]">Vencimento</Th>
-                    <Th className="text-[16px]">Descrição</Th>
-                    <Th className="hidden md:table-cell text-[16px]">Categoria</Th>
-                    <Th className="text-[16px]">Tipo</Th>
-                    <Th className="text-[16px]">Status</Th>
-                    <Th className="text-right text-[16px]">Valor</Th>
-                    {canEdit ? <Th className="text-right text-[16px]">Ações</Th> : null}
+                    <Th>Vencimento</Th>
+                    <Th>Descrição</Th>
+                    <Th className="hidden lg:table-cell">Categoria</Th>
+                    <Th className="hidden xl:table-cell">Unidade</Th>
+                    <Th>Tipo</Th>
+                    <Th>Status</Th>
+                    <Th className="text-right">Valor</Th>
+                    {canEdit ? <Th className="text-right">Ações</Th> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {transactions.map((transaction) => (
-                    <tr key={transaction.id}>
-                      <Td>{formatDate(transaction.due_date)}</Td>
+                    <tr key={transaction.id} className="align-top">
                       <Td>
-                        <p className="text-xs font-bold text-ink-900">
-                          {transaction.description}
-                        </p>
-                        {transaction.patient_name ? (
-                          <p className="text-[10px] text-ink-400">
-                            Paciente: {transaction.patient_name}
-                          </p>
-                        ) : null}
-                      </Td>
-                      <Td className="hidden md:table-cell">
-                        <span className="text-xs text-ink-600">
-                          {transaction.category_name ?? '—'}
-                        </span>
+                        <div>{formatDate(transaction.due_date)}</div>
+                        {transaction.paid_at ? <div className="text-[10px] text-ink-400">Pago em {formatDate(transaction.paid_at)}</div> : null}
                       </Td>
                       <Td>
-                        <Badge tone={transaction.type === 'receita' ? 'success' : 'danger'}>
-                          {transaction.type}
-                        </Badge>
+                        <p className="text-xs font-bold text-ink-900">{transaction.description}</p>
+                        <div className="mt-0.5 space-y-0.5 text-[10px] text-ink-400">
+                          {transaction.patient_name ? <p>Paciente: {transaction.patient_name}</p> : null}
+                          {transaction.professional_name ? <p>Profissional: {transaction.professional_name}</p> : null}
+                          {transaction.cancel_reason ? <p className="text-danger">Motivo: {transaction.cancel_reason}</p> : null}
+                          {transaction.origin_type && transaction.origin_type !== 'manual' ? <p>Origem: {transaction.origin_type}</p> : null}
+                        </div>
                       </Td>
+                      <Td className="hidden lg:table-cell"><span className="text-xs text-ink-600">{transaction.category_name ?? '—'}</span></Td>
+                      <Td className="hidden xl:table-cell"><span className="text-xs text-ink-600">{transaction.unit_name ?? '—'}</span></Td>
+                      <Td><Badge tone={transaction.type === 'receita' ? 'success' : 'danger'}>{transaction.type}</Badge></Td>
                       <Td>
-                        <StatusBadge status={transaction.status} />
+                        <div className="space-y-1">
+                          <StatusBadge status={transaction.status} />
+                          {transaction.cancel_type === 'estorno' ? <div className="text-[10px] font-semibold text-danger">Estornado</div> : null}
+                        </div>
                       </Td>
-                      <Td className="text-right font-semibold text-navy-900">
-                        {formatCurrency(transaction.amount)}
-                      </Td>
+                      <Td className="text-right font-semibold text-navy-900">{formatCurrency(transaction.amount)}</Td>
                       {canEdit ? (
                         <Td className="text-right">
-                          <div className="flex items-center justify-end gap-1">
-                            {transaction.status !== 'pago' ? (
+                          <div className="flex flex-col items-end gap-1.5">
+                            {canEditTransaction(transaction) ? (
+                              <Link href={`/app/financeiro/novo?edit=${transaction.id}`} className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-[10px] font-semibold text-ink-700 hover:bg-sky-25">
+                                <Pencil className="h-3 w-3" /> Editar
+                              </Link>
+                            ) : null}
+                            {canSettleTransaction(transaction) ? (
                               <form action={settleTransactionAction}>
                                 <input type="hidden" name="transactionId" value={transaction.id} />
-                                <button
-                                  type="submit"
-                                  className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white transition hover:bg-emerald-700"
-                                >
-                                  Baixar
-                                </button>
+                                <button type="submit" className="rounded-lg bg-emerald-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-emerald-700">Baixar</button>
                               </form>
                             ) : null}
-                            {canDelete ? (
-                              <form action={deleteTransactionAction} className="inline">
-                                <input type="hidden" name="transactionId" value={transaction.id} />
-                                <button
-                                  type="submit"
-                                  className="delete-trigger rounded-lg border border-red-200 px-2 py-1 text-[10px] font-semibold text-red-600 transition hover:bg-danger-soft"
-                                >
-                                  Excluir
-                                </button>
-                              </form>
+                            {canCancelTransaction(transaction) ? (
+                              <details className="text-left">
+                                <summary className="cursor-pointer list-none rounded-lg border border-amber-200 px-2 py-1 text-[10px] font-semibold text-amber-700 hover:bg-amber-50">Cancelar</summary>
+                                <form action={cancelTransactionAction} className="mt-2 w-56 space-y-2 rounded-xl border border-line bg-white p-2 shadow-sm">
+                                  <input type="hidden" name="transactionId" value={transaction.id} />
+                                  <label className="block text-[10px] font-semibold text-ink-600">Justificativa *
+                                    <textarea name="reason" required minLength={3} className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" rows={2} />
+                                  </label>
+                                  <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-amber-700"><Ban className="h-3 w-3" /> Confirmar cancelamento</button>
+                                </form>
+                              </details>
+                            ) : null}
+                            {canReverseTransaction(transaction) ? (
+                              <details className="text-left">
+                                <summary className="cursor-pointer list-none rounded-lg border border-red-200 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-50">Estornar</summary>
+                                <form action={reverseTransactionAction} className="mt-2 w-56 space-y-2 rounded-xl border border-line bg-white p-2 shadow-sm">
+                                  <input type="hidden" name="transactionId" value={transaction.id} />
+                                  <label className="block text-[10px] font-semibold text-ink-600">Justificativa do estorno *
+                                    <textarea name="reason" required minLength={3} className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" rows={2} />
+                                  </label>
+                                  <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-red-700"><RotateCcw className="h-3 w-3" /> Confirmar estorno</button>
+                                </form>
+                              </details>
                             ) : null}
                           </div>
                         </Td>
@@ -230,7 +248,14 @@ export default async function FinanceiroPage({
         </CardBody>
       </Card>
 
-      {canDelete ? <DeleteConfirm /> : null}
+      <div className="mt-4 flex items-center justify-between gap-3 text-sm text-ink-600">
+        <div>Mostrando {transactions.length} de {total} registro(s).</div>
+        <div className="flex items-center gap-2">
+          <Link href={buildHref(sp, { page: String(Math.max(1, page - 1)) })} aria-disabled={page <= 1} className={`rounded-xl border px-3 py-2 font-semibold ${page <= 1 ? 'pointer-events-none border-line/60 text-ink-300' : 'border-line bg-white hover:bg-sky-25'}`}>Anterior</Link>
+          <span className="px-2">Página {page} / {totalPages}</span>
+          <Link href={buildHref(sp, { page: String(Math.min(totalPages, page + 1)) })} aria-disabled={page >= totalPages} className={`rounded-xl border px-3 py-2 font-semibold ${page >= totalPages ? 'pointer-events-none border-line/60 text-ink-300' : 'border-line bg-white hover:bg-sky-25'}`}>Próxima</Link>
+        </div>
+      </div>
     </div>
   );
 }
