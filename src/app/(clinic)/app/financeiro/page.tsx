@@ -11,6 +11,8 @@ import { getAgingSummary, listCashSessions, listSuppliers } from '@/lib/clinic/f
 import { createSupplierAction, createInstallmentsAction, openCashSessionAction, closeCashSessionAction, addCashMovementAction } from '@/lib/clinic/actions/financeiro-etapa2';
 import { listBankAccounts, listBankTransactions } from '@/lib/clinic/financeiro-banco';
 import { createBankAccountAction, createBankTransactionAction, createBankTransferAction, reconcileBankTransactionAction } from '@/lib/clinic/actions/financeiro-banco';
+import { listPayouts, listUnbilledAppointments } from '@/lib/clinic/financeiro-etapa4';
+import { generateAppointmentChargeAction, createPayoutAction, markPayoutPaidAction } from '@/lib/clinic/actions/financeiro-etapa4';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -53,7 +55,7 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
   const canExport = access.permissions.has('financeiro:export');
   const page = Math.max(1, Number(sp.page ?? '1') || 1);
 
-  const [txResult, summary, categories, patients, professionals, units, aging, suppliers, cashSessions, bankAccounts, bankTxs] = await Promise.all([
+  const [txResult, summary, categories, patients, professionals, units, aging, suppliers, cashSessions, bankAccounts, bankTxs, payouts, unbilled] = await Promise.all([
     listTransactionsPage(user.id, user.activeClinicId, {
       type: sp.tipo, status: sp.status, from: sp.de, to: sp.ate,
       unitId: sp.unidade, categoryId: sp.categoria, patientId: sp.paciente, professionalId: sp.profissional,
@@ -69,6 +71,8 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
     listCashSessions(user.id, user.activeClinicId),
     listBankAccounts(user.id, user.activeClinicId),
     listBankTransactions(user.id, user.activeClinicId),
+    listPayouts(user.id, user.activeClinicId),
+    listUnbilledAppointments(user.id, user.activeClinicId),
   ]);
 
   const { items: transactions, total, pageSize } = txResult;
@@ -425,6 +429,43 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
                 ))}</tbody>
               </Table></TableShell>
             )}
+          </CardBody>
+        </Card>
+      </div>
+
+      <div className="mt-6 grid gap-4 xl:grid-cols-2">
+        <Card>
+          <CardHeader title="Faturamento de consultas (Etapa 4)" description="Consultas realizadas sem lançamento financeiro (geração manual idempotente)." />
+          <CardBody>
+            {unbilled.length === 0 ? <p className="text-sm text-ink-500">Nenhuma consulta pendente de faturamento.</p> : (
+              <ul className="space-y-2 text-sm">{unbilled.map((a:any)=>(
+                <li key={a.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2">
+                  <span>{formatDate(a.scheduled_start)} • {a.patient_name} • {a.professional_name} • {formatCurrency(a.amount)}</span>
+                  {canCreate ? <form action={generateAppointmentChargeAction}><input type="hidden" name="appointmentId" value={a.id} /><button type="submit" className="rounded-lg bg-navy-900 px-2 py-1 text-xs font-semibold text-white">Gerar lançamento</button></form> : null}
+                </li>
+              ))}</ul>
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Repasses médicos (base)" description="Cálculo por período sobre receitas pagas do profissional." />
+          <CardBody className="space-y-3">
+            {canCreate ? (
+              <form action={createPayoutAction} className="grid gap-2 sm:grid-cols-2">
+                <Field label="Profissional" htmlFor="poProf"><Select id="poProf" name="professionalId" required defaultValue="">{professionals.map((p)=><option key={p.id} value={p.id}>{p.full_name}</option>)}</Select></Field>
+                <Field label="Comissão (%)" htmlFor="poPct"><Input id="poPct" name="commissionPercent" defaultValue="50" /></Field>
+                <Field label="Início" htmlFor="poStart"><Input id="poStart" name="periodStart" type="date" required /></Field>
+                <Field label="Fim" htmlFor="poEnd"><Input id="poEnd" name="periodEnd" type="date" required /></Field>
+                <div className="sm:col-span-2"><button type="submit" className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25">Calcular repasse</button></div>
+              </form>
+            ) : null}
+            {payouts.length > 0 ? <ul className="space-y-2 text-sm">{payouts.slice(0,8).map((p)=>(
+              <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2">
+                <span>{p.professional_name} • {formatDate(p.period_start)} a {formatDate(p.period_end)} • Bruto {formatCurrency(p.gross_amount)} • Repasse {formatCurrency(p.payout_amount)} <Badge tone={p.status==='pago'?'success':'warning'}>{p.status}</Badge></span>
+                {canEdit && p.status==='aberto' ? <form action={markPayoutPaidAction}><input type="hidden" name="payoutId" value={p.id} /><button type="submit" className="rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white">Marcar pago</button></form> : null}
+              </li>
+            ))}</ul> : <p className="text-sm text-ink-500">Nenhum repasse calculado.</p>}
           </CardBody>
         </Card>
       </div>
