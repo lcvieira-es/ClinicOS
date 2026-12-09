@@ -4,7 +4,7 @@ import { addInventoryMovementAction, createInventoryBarcodeAction, createInvento
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { Button, ButtonLink } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Alert } from '@/components/ui/alert';
 import { StatusBadge } from '@/components/ui/badge';
@@ -99,6 +99,9 @@ export default async function EstoquePage({
         className="mb-[10px]"
         actions={
           <div className="flex gap-2">
+            <ButtonLink href="/app/estoque/inventarios" variant="outline" size="sm">
+              Inventários
+            </ButtonLink>
             <a className="inline-flex items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25" href="/api/estoque/export?type=items">Exportar itens (CSV)</a>
             <a className="inline-flex items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25" href="/api/estoque/export?type=movements">Exportar movimentações (CSV)</a>
           </div>
