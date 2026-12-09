@@ -9,6 +9,8 @@ import { listUnits } from '@/lib/clinic/units';
 import { settleTransactionAction, cancelTransactionAction, reverseTransactionAction } from '@/lib/clinic/actions/financeiro';
 import { getAgingSummary, listCashSessions, listSuppliers } from '@/lib/clinic/financeiro-etapa2';
 import { createSupplierAction, createInstallmentsAction, openCashSessionAction, closeCashSessionAction, addCashMovementAction } from '@/lib/clinic/actions/financeiro-etapa2';
+import { listBankAccounts, listBankTransactions } from '@/lib/clinic/financeiro-banco';
+import { createBankAccountAction, createBankTransactionAction, createBankTransferAction, reconcileBankTransactionAction } from '@/lib/clinic/actions/financeiro-banco';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -51,7 +53,7 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
   const canExport = access.permissions.has('financeiro:export');
   const page = Math.max(1, Number(sp.page ?? '1') || 1);
 
-  const [txResult, summary, categories, patients, professionals, units, aging, suppliers, cashSessions] = await Promise.all([
+  const [txResult, summary, categories, patients, professionals, units, aging, suppliers, cashSessions, bankAccounts, bankTxs] = await Promise.all([
     listTransactionsPage(user.id, user.activeClinicId, {
       type: sp.tipo, status: sp.status, from: sp.de, to: sp.ate,
       unitId: sp.unidade, categoryId: sp.categoria, patientId: sp.paciente, professionalId: sp.profissional,
@@ -65,6 +67,8 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
     getAgingSummary(user.id, user.activeClinicId),
     listSuppliers(user.id, user.activeClinicId),
     listCashSessions(user.id, user.activeClinicId),
+    listBankAccounts(user.id, user.activeClinicId),
+    listBankTransactions(user.id, user.activeClinicId),
   ]);
 
   const { items: transactions, total, pageSize } = txResult;
@@ -346,6 +350,81 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
                 ))}
               </div>
             ) : <p className="text-sm text-ink-500">Nenhum caixa registrado.</p>}
+          </CardBody>
+        </Card>
+      </div>
+
+      <div className="mt-6 grid gap-4 xl:grid-cols-2">
+        <Card>
+          <CardHeader title="Contas bancárias" description="Contas, saldos e cadastro (base Etapa 3)." />
+          <CardBody className="space-y-4">
+            {canCreate ? (
+              <form action={createBankAccountAction} className="grid gap-2 sm:grid-cols-2">
+                <Field label="Nome *" htmlFor="baName"><Input id="baName" name="name" required /></Field>
+                <Field label="Banco" htmlFor="baBank"><Input id="baBank" name="bankName" /></Field>
+                <Field label="Agência" htmlFor="baAg"><Input id="baAg" name="agency" /></Field>
+                <Field label="Conta" htmlFor="baNum"><Input id="baNum" name="accountNumber" /></Field>
+                <Field label="Tipo" htmlFor="baType"><Select id="baType" name="accountType" defaultValue="corrente"><option value="corrente">Corrente</option><option value="poupanca">Poupança</option><option value="caixa">Caixa</option><option value="carteira_digital">Carteira digital</option><option value="outro">Outro</option></Select></Field>
+                <Field label="Saldo inicial" htmlFor="baOpen"><Input id="baOpen" name="openingBalance" defaultValue="0,00" /></Field>
+                <div className="sm:col-span-2"><button type="submit" className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25">Salvar conta</button></div>
+              </form>
+            ) : null}
+            {bankAccounts.length > 0 ? <ul className="space-y-1 text-sm">{bankAccounts.map((a)=><li key={a.id} className="flex justify-between gap-2 border-t border-line/60 pt-1"><span>{a.name} <span className="text-ink-400">({a.account_type})</span></span><span className="font-semibold">{formatCurrency(a.current_balance)}</span></li>)}</ul> : <p className="text-sm text-ink-500">Nenhuma conta cadastrada.</p>}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Movimento bancário / transferência" description="Lançamento manual e transferência entre contas." />
+          <CardBody className="space-y-4">
+            {canCreate ? (
+              <>
+                <form action={createBankTransactionAction} className="grid gap-2 sm:grid-cols-2">
+                  <Field label="Conta *" htmlFor="btAcc"><Select id="btAcc" name="bankAccountId" required defaultValue="">{bankAccounts.map((a)=><option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
+                  <Field label="Tipo" htmlFor="btType"><Select id="btType" name="type" defaultValue="credito"><option value="credito">Crédito</option><option value="debito">Débito</option></Select></Field>
+                  <Field label="Valor *" htmlFor="btAmt"><Input id="btAmt" name="amount" required placeholder="0,00" /></Field>
+                  <Field label="Data *" htmlFor="btDate"><Input id="btDate" name="occurredAt" type="date" required /></Field>
+                  <Field label="Descrição *" htmlFor="btDesc" className="sm:col-span-2"><Input id="btDesc" name="description" required /></Field>
+                  <div className="sm:col-span-2"><button type="submit" className="rounded-xl bg-navy-900 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-800">Registrar movimento</button></div>
+                </form>
+                <form action={createBankTransferAction} className="grid gap-2 sm:grid-cols-2 border-t border-line/70 pt-3">
+                  <Field label="Origem *" htmlFor="trFrom"><Select id="trFrom" name="fromAccountId" required defaultValue="">{bankAccounts.map((a)=><option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
+                  <Field label="Destino *" htmlFor="trTo"><Select id="trTo" name="toAccountId" required defaultValue="">{bankAccounts.map((a)=><option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field>
+                  <Field label="Valor *" htmlFor="trAmt"><Input id="trAmt" name="amount" required placeholder="0,00" /></Field>
+                  <Field label="Data *" htmlFor="trDate"><Input id="trDate" name="transferDate" type="date" required /></Field>
+                  <div className="sm:col-span-2"><button type="submit" className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25">Transferir</button></div>
+                </form>
+              </>
+            ) : <p className="text-sm text-ink-500">Sem permissão.</p>}
+          </CardBody>
+        </Card>
+
+        <Card className="xl:col-span-2">
+          <CardHeader title="Extrato / conciliação básica" description="Últimos movimentos bancários. Concilie com um lançamento financeiro pelo ID." />
+          <CardBody className="p-0">
+            {bankTxs.length === 0 ? <div className="p-4 text-sm text-ink-500">Sem movimentos bancários.</div> : (
+              <TableShell><Table>
+                <thead><tr><Th>Data</Th><Th>Conta</Th><Th>Tipo</Th><Th>Descrição</Th><Th className="text-right">Valor</Th><Th>Conciliação</Th></tr></thead>
+                <tbody>{bankTxs.map((bt)=>(
+                  <tr key={bt.id}>
+                    <Td>{formatDate(bt.occurred_at)}</Td>
+                    <Td>{bt.account_name}</Td>
+                    <Td><Badge tone={bt.type==='credito'?'success':'danger'}>{bt.type}</Badge></Td>
+                    <Td>{bt.description}</Td>
+                    <Td className="text-right font-semibold">{formatCurrency(bt.amount)}</Td>
+                    <Td>
+                      {bt.reconciled_at ? <span className="text-xs text-emerald-700">Conciliado</span> : <span className="text-xs text-ink-400">Pendente</span>}
+                      {canEdit ? (
+                        <form action={reconcileBankTransactionAction} className="mt-1 flex gap-1">
+                          <input type="hidden" name="bankTransactionId" value={bt.id} />
+                          <input name="financialTransactionId" defaultValue={bt.financial_transaction_id ?? ''} placeholder="ID lançamento (vazio=remover)" className="w-44 rounded border border-line px-2 py-1 text-[10px]" />
+                          <button type="submit" className="rounded border border-line px-2 py-1 text-[10px] font-semibold">OK</button>
+                        </form>
+                      ) : null}
+                    </Td>
+                  </tr>
+                ))}</tbody>
+              </Table></TableShell>
+            )}
           </CardBody>
         </Card>
       </div>
