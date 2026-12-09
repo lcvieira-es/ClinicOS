@@ -28,11 +28,14 @@ export async function POST(
   const signature =
     request.headers.get('x-clinicos-signature') ?? request.headers.get('x-signature');
   if (!provider.verifyWebhookSignature(rawBody, signature)) {
+    // Falha de assinatura: registra para monitoramento e responde genérico.
+    console.warn(`[ClinicOS][PAYMENTS_WEBHOOK] invalid_signature provider=${provider.name}`);
     return NextResponse.json({ error: 'Assinatura inválida.' }, { status: 401 });
   }
 
   const event = provider.parseWebhookEvent(rawBody);
   if (!event) {
+    console.warn(`[ClinicOS][PAYMENTS_WEBHOOK] unparseable_event provider=${provider.name}`);
     return NextResponse.json({ error: 'Evento inválido.' }, { status: 400 });
   }
 
@@ -40,6 +43,7 @@ export async function POST(
     const outcome = await withTrustedTransaction((tx) =>
       applyChargeEvent(tx, { provider: provider.name, ...event }),
     );
+    console.info(`[ClinicOS][PAYMENTS_WEBHOOK] processed provider=${provider.name} event=${event.providerEventId} outcome=${outcome}`);
     return NextResponse.json({ received: true, outcome });
   } catch (error) {
     console.error('[ClinicOS][PAYMENTS_WEBHOOK]', String(error));
