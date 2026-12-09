@@ -1,5 +1,6 @@
 import 'server-only';
 import { mockPaymentProvider } from './mock';
+import { mercadoPagoProvider } from './mercadopago';
 
 /** Métodos de cobrança suportados pela camada de gateway. */
 export type ChargeMethod = 'pix' | 'cartao_credito';
@@ -14,6 +15,12 @@ export interface CreateChargeInput {
   method: ChargeMethod;
   description: string;
   idempotencyKey: string | null;
+  /** E-mail do comprador (obrigatório para Pix no Mercado Pago). */
+  payerEmail?: string | null;
+  /** Token de cartão (Mercado Pago Secure Fields / Brick) para cartão. */
+  token?: string | null;
+  /** Identificador do meio de pagamento de cartão (ex.: visa). */
+  paymentMethodId?: string | null;
 }
 
 export interface CreateChargeResult {
@@ -37,23 +44,29 @@ export interface ParsedWebhookEvent {
   paidAt: string | null;
 }
 
-/**
- * Contrato plugável de provedor de pagamento. Novos provedores reais
- * (Mercado Pago, Pagar.me, Stripe…) implementam esta interface e são
- * registrados no factory `getPaymentProvider` sem tocar no restante do módulo.
- */
+export interface WebhookVerifyInput {
+  rawBody: string;
+  signature: string | null;
+  requestId?: string | null;
+  dataId?: string | null;
+}
+
 export interface PaymentProvider {
   readonly name: string;
   createCharge(input: CreateChargeInput): Promise<CreateChargeResult>;
   cancelCharge(providerRef: string): Promise<CancelChargeResult>;
-  /** Verificação HMAC-SHA256 do corpo bruto da requisição. */
-  verifyWebhookSignature(rawBody: string, signature: string | null): boolean;
+  /** Verificação de assinatura do provedor. */
+  verifyWebhookSignature(input: WebhookVerifyInput): boolean;
   /** Converte o corpo do webhook num evento normalizado (ou null se inválido). */
-  parseWebhookEvent(rawBody: string): ParsedWebhookEvent | null;
+  parseWebhookEvent(
+    rawBody: string,
+    ctx?: { requestId?: string | null; dataId?: string | null },
+  ): ParsedWebhookEvent | null;
 }
 
 const registry: Record<string, PaymentProvider> = {
   mock: mockPaymentProvider,
+  mercadopago: mercadoPagoProvider,
 };
 
 /** Provedor ativo: `PAYMENTS_PROVIDER` (default `mock` enquanto não há chaves reais). */

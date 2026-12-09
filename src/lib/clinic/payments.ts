@@ -274,6 +274,9 @@ export interface CreateChargeRequest {
   transactionId: string | null;
   patientId: string | null;
   idempotencyKey: string | null;
+  payerEmail?: string | null;
+  token?: string | null;
+  paymentMethodId?: string | null;
 }
 
 /** Cria a cobranca: registra localmente e aciona o provedor plugado. */
@@ -290,6 +293,17 @@ export async function createCharge(
   }
   const method = input.method as ChargeMethod;
   const provider = getPaymentProvider();
+
+  let payerEmail = input.payerEmail;
+  if (method === 'pix' && !payerEmail && input.patientId) {
+    const patientRow = await withTenant({ userId, clinicId }, (tx) =>
+      tx.query<{ email: string | null }>(
+        `select email from patients where id = $1 and clinic_id = $2 limit 1`,
+        [input.patientId, clinicId],
+      ),
+    );
+    payerEmail = patientRow[0]?.email ?? null;
+  }
 
   const created = await withTenant({ userId, clinicId }, async (tx) => {
     let transactionId: string | null = null;
@@ -362,6 +376,9 @@ export async function createCharge(
       method,
       description: input.description,
       idempotencyKey: input.idempotencyKey,
+      payerEmail,
+      token: input.token,
+      paymentMethodId: input.paymentMethodId,
     });
     await withTenant({ userId, clinicId }, (tx) =>
       tx.query(

@@ -25,15 +25,17 @@ export async function POST(
   }
 
   const rawBody = await request.text();
-  const signature =
-    request.headers.get('x-clinicos-signature') ?? request.headers.get('x-signature');
-  if (!provider.verifyWebhookSignature(rawBody, signature)) {
+  const url = new URL(request.url);
+  const signature = request.headers.get('x-signature') ?? request.headers.get('x-clinicos-signature');
+  const requestId = request.headers.get('x-request-id');
+  const dataId = url.searchParams.get('data.id');
+  if (!provider.verifyWebhookSignature({ rawBody, signature, requestId, dataId })) {
     // Falha de assinatura: registra para monitoramento e responde genérico.
     console.warn(`[ClinicOS][PAYMENTS_WEBHOOK] invalid_signature provider=${provider.name}`);
     return NextResponse.json({ error: 'Assinatura inválida.' }, { status: 401 });
   }
 
-  const event = provider.parseWebhookEvent(rawBody);
+  const event = provider.parseWebhookEvent(rawBody, { requestId, dataId });
   if (!event) {
     console.warn(`[ClinicOS][PAYMENTS_WEBHOOK] unparseable_event provider=${provider.name}`);
     return NextResponse.json({ error: 'Evento inválido.' }, { status: 400 });

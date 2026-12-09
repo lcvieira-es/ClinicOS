@@ -8,6 +8,7 @@ import type {
   CreateChargeResult,
   ParsedWebhookEvent,
   PaymentProvider,
+  WebhookVerifyInput,
 } from './provider';
 
 /** Taxas do provedor mock (mesma régua de mercado, para simulação fiel). */
@@ -81,7 +82,6 @@ const EVENT_KINDS: ChargeEventKind[] = ['paid', 'refunded', 'failed', 'expired',
 
 function normalizeKind(value: unknown): ChargeEventKind | null {
   const raw = String(value ?? '').trim().toLowerCase();
-  // Aceita tanto "paid" quanto alias estilo "payment.paid".
   const tail = raw.includes('.') ? raw.slice(raw.lastIndexOf('.') + 1) : raw;
   return (EVENT_KINDS as string[]).includes(tail) ? (tail as ChargeEventKind) : null;
 }
@@ -140,15 +140,14 @@ export const mockPaymentProvider: PaymentProvider = {
     return { status: 'cancelada' };
   },
 
-  verifyWebhookSignature(rawBody: string, signature: string | null): boolean {
-    if (!signature) return false;
-    const expected = signMockWebhook(rawBody);
+  verifyWebhookSignature(input: WebhookVerifyInput): boolean {
+    const expected = signMockWebhook(input.rawBody);
     const a = Buffer.from(expected, 'utf8');
-    const b = Buffer.from(signature.trim(), 'utf8');
+    const b = Buffer.from((input.signature ?? '').trim(), 'utf8');
     return a.length === b.length && timingSafeEqual(a, b);
   },
 
-  parseWebhookEvent(rawBody: string): ParsedWebhookEvent | null {
+  parseWebhookEvent(rawBody: string, ctx?: { requestId?: string | null; dataId?: string | null }): ParsedWebhookEvent | null {
     let parsed: unknown;
     try {
       parsed = JSON.parse(rawBody);

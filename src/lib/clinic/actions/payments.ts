@@ -56,6 +56,9 @@ export async function createChargeAction(formData: FormData) {
       transactionId,
       patientId,
       idempotencyKey,
+      payerEmail: clean(formData.get('payerEmail')),
+      token: clean(formData.get('token')),
+      paymentMethodId: clean(formData.get('paymentMethodId')),
     });
     revalidatePath('/app/financeiro/cobrancas');
     revalidatePath('/app/financeiro');
