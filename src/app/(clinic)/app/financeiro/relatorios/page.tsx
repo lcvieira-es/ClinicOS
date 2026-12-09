@@ -1,7 +1,8 @@
-import { ArrowLeft, Download, TrendingUp, Wallet } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Download, Hourglass, TrendingUp, Users, Wallet } from 'lucide-react';
 import { requireModule } from '@/lib/clinic/module-guard';
 import { AccessRestricted } from '@/components/feedback/access-restricted';
 import { getDreReport, getCashFlowReport, normalizeReportPeriod, type DreLine } from '@/lib/clinic/financeiro-etapa6';
+import { getAgingReport, getInadimplenciaReport, normalizeDataBase } from '@/lib/clinic/financeiro-etapa8';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -9,11 +10,11 @@ import { Badge } from '@/components/ui/badge';
 import { Field, Input, Select } from '@/components/ui/input';
 import { Table, TableShell, Td, Th } from '@/components/ui/table';
 import { StatCard } from '@/components/ui/stat-card';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency, formatDate } from '@/lib/format';
 
 export const metadata = { title: 'Relatórios financeiros' };
 
-type Sp = { de?: string; ate?: string; base?: string };
+type Sp = { de?: string; ate?: string; base?: string; dataBase?: string };
 
 function variation(current: number, previous: number): string | null {
   if (previous === 0) return null;
@@ -61,24 +62,29 @@ export default async function FinanceiroRelatoriosPage({ searchParams }: { searc
   const user = access.user;
   const canExport = access.permissions.has('financeiro:export');
   const { from, to, basis } = normalizeReportPeriod({ de: sp.de, ate: sp.ate, base: sp.base });
+  const dataBase = normalizeDataBase(sp.dataBase);
 
-  const [dre, flow] = await Promise.all([
+  const [dre, flow, aging, inad] = await Promise.all([
     getDreReport(user.id, user.activeClinicId, { from, to, basis }),
     getCashFlowReport(user.id, user.activeClinicId, { from, to }),
+    getAgingReport(user.id, user.activeClinicId, { dataBase }),
+    getInadimplenciaReport(user.id, user.activeClinicId, { dataBase }),
   ]);
 
   const revenueLines = dre.lines.filter((l) => l.type === 'receita');
   const expenseLines = dre.lines.filter((l) => l.type === 'despesa');
   const exportHref = (type: string) => `/api/financeiro/export?type=${type}&de=${from}&ate=${to}&base=${basis}`;
+  const exportHrefDb = (type: string) => `/api/financeiro/export?type=${type}&dataBase=${dataBase}`;
   const resultTone = dre.result >= 0 ? 'success' : 'danger';
   const resultHint = variation(dre.result, dre.previous.result);
+  const overdueTone = inad.rate > 10 ? 'danger' : inad.rate > 0 ? 'warning' : 'success';
 
   return (
     <div className="animate-fade">
       <PageHeader
         eyebrow="Gestão"
         title="Relatórios financeiros"
-        description="DRE por categoria e fluxo de caixa com projeção de títulos em aberto."
+        description="DRE por categoria, fluxo de caixa com projeção, inadimplência e aging de contas a receber."
         actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/app/financeiro" variant="outline" size="sm">
@@ -101,7 +107,7 @@ export default async function FinanceiroRelatoriosPage({ searchParams }: { searc
 
       <Card className="mb-5">
         <CardBody className="!p-4">
-          <form method="get" action="/app/financeiro/relatorios" className="grid gap-2 md:grid-cols-4 items-end">
+          <form method="get" action="/app/financeiro/relatorios" className="grid gap-2 md:grid-cols-5 items-end">
             <Field label="De" htmlFor="de"><Input id="de" name="de" type="date" defaultValue={from} /></Field>
             <Field label="Até" htmlFor="ate"><Input id="ate" name="ate" type="date" defaultValue={to} /></Field>
             <Field label="Base de apuração" htmlFor="base">
@@ -109,6 +115,9 @@ export default async function FinanceiroRelatoriosPage({ searchParams }: { searc
                 <option value="caixa">Caixa (pagos no período)</option>
                 <option value="competencia">Competência (faturados no período)</option>
               </Select>
+            </Field>
+            <Field label="Data-base (inadimplência/aging)" htmlFor="dataBase">
+              <Input id="dataBase" name="dataBase" type="date" defaultValue={dataBase} />
             </Field>
             <div className="flex gap-2">
               <button type="submit" className="inline-flex h-10 items-center justify-center rounded-xl bg-navy-900 px-4 text-sm font-semibold text-white hover:bg-navy-800">Aplicar</button>
@@ -230,6 +239,143 @@ export default async function FinanceiroRelatoriosPage({ searchParams }: { searc
           <div className="border-t border-line px-4 py-3 text-xs text-ink-500">
             <Badge tone="info">Projeção</Badge> considera pendentes e atrasados com vencimento até {to.split('-').reverse().join('/')} (valor restante). Títulos já vencidos antes do início do período entram no primeiro mês.
           </div>
+        </CardBody>
+      </Card>
+
+      <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard
+          label="Contas a receber em atraso"
+          value={formatCurrency(inad.totalOverdue)}
+          hint={`${inad.overdueCount} título(s) vencido(s) em ${dataBase.split('-').reverse().join('/')}`}
+          icon={AlertTriangle}
+          tone={overdueTone as 'success' | 'warning' | 'danger'}
+        />
+        <StatCard label="A vencer" value={formatCurrency(inad.totalUpcoming)} hint={`${Math.max(inad.openCount - inad.overdueCount, 0)} título(s) em aberto sem vencer`} icon={Hourglass} tone="info" />
+        <StatCard label="Taxa de inadimplência" value={`${inad.rate.toFixed(1).replace('.', ',')}%`} hint={`Ticket médio: ${formatCurrency(inad.avgTicket)}`} icon={TrendingUp} tone={overdueTone as 'success' | 'warning' | 'danger'} />
+        <StatCard label="Pacientes inadimplentes" value={inad.patientCount} hint="Com pelo menos 1 título vencido" icon={Users} tone={inad.patientCount > 0 ? 'warning' : 'success'} />
+      </div>
+
+      <Card className="mt-5">
+        <CardHeader
+          title="Aging de contas a receber"
+          description={`Snapshot na data-base ${dataBase.split('-').reverse().join('/')} • títulos de receita em aberto (pendentes e atrasados), valor restante.`}
+          action={canExport ? <a className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink-700 hover:bg-sky-25" href={exportHrefDb('aging')}><Download className="h-3.5 w-3.5" /> CSV</a> : null}
+        />
+        <CardBody className="p-0">
+          <TableShell>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Faixa de vencimento</Th>
+                  <Th className="text-right">Títulos</Th>
+                  <Th className="text-right">Valor</Th>
+                  <Th className="text-right">% do total</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {aging.buckets.map((b) => (
+                  <tr key={b.key}>
+                    <Td className="text-xs font-semibold text-navy-900">{b.label}</Td>
+                    <Td className="text-right text-xs text-ink-700">{b.count}</Td>
+                    <Td className={`text-right text-xs font-semibold ${b.key === 'a_vencer' ? 'text-navy-900' : 'text-red-700'}`}>
+                      {formatCurrency(b.amount)}
+                    </Td>
+                    <Td className="text-right text-xs text-ink-500">{b.percent.toFixed(1).replace('.', ',')}%</Td>
+                  </tr>
+                ))}
+                <tr className="bg-slate-50/70">
+                  <Td className="text-xs font-bold text-navy-900">Total em aberto</Td>
+                  <Td className="text-right text-xs font-bold">{aging.openCount}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(aging.totalOpen)}</Td>
+                  <Td className="text-right text-xs font-bold">100,0%</Td>
+                </tr>
+                <tr className="bg-red-50/70">
+                  <Td className="text-xs font-bold text-red-700">Dos quais vencidos</Td>
+                  <Td className="text-right text-xs font-bold text-red-700">{aging.overdueCount}</Td>
+                  <Td className="text-right text-xs font-bold text-red-700">{formatCurrency(aging.totalOverdue)}</Td>
+                  <Td className="text-right text-xs font-bold text-red-700">
+                    {aging.totalOpen > 0 ? `${((aging.totalOverdue / aging.totalOpen) * 100).toFixed(1).replace('.', ',')}%` : '0,0%'}
+                  </Td>
+                </tr>
+              </tbody>
+            </Table>
+          </TableShell>
+          <div className="border-t border-line px-4 py-3">
+            <p className="mb-2 text-[11px] font-bold uppercase tracking-wide text-ink-400">Vencidos por categoria</p>
+            <TableShell>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Categoria</Th>
+                    <Th className="text-right">Títulos</Th>
+                    <Th className="text-right">Em atraso</Th>
+                    <Th className="text-right">Vencimento mais antigo</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {aging.byCategory.length === 0 ? (
+                    <tr><Td colSpan={4} className="px-4 py-4 text-center text-xs text-ink-500">Nenhum título vencido na data-base.</Td></tr>
+                  ) : (
+                    aging.byCategory.map((c) => (
+                      <tr key={c.category_name}>
+                        <Td className="text-xs font-semibold text-navy-900">{c.category_name}</Td>
+                        <Td className="text-right text-xs text-ink-700">{c.count}</Td>
+                        <Td className="text-right text-xs font-semibold text-red-700">{formatCurrency(c.amount)}</Td>
+                        <Td className="text-right text-xs text-ink-500">{c.oldest_due ? formatDate(c.oldest_due) : '—'}</Td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </Table>
+            </TableShell>
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card className="mt-5">
+        <CardHeader
+          title="Inadimplência por paciente"
+          description={`${inad.patientCount} paciente(s) com título vencido em ${dataBase.split('-').reverse().join('/')} • ordenado por valor em atraso.`}
+          action={canExport ? <a className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink-700 hover:bg-sky-25" href={exportHrefDb('inadimplencia')}><Download className="h-3.5 w-3.5" /> CSV</a> : null}
+        />
+        <CardBody className="p-0">
+          <TableShell>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Paciente</Th>
+                  <Th className="text-right">Títulos</Th>
+                  <Th className="text-right">Em atraso</Th>
+                  <Th className="text-right">Vencimento mais antigo</Th>
+                  <Th className="text-right">Dias em atraso</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {inad.patients.length === 0 ? (
+                  <tr><Td colSpan={5} className="px-4 py-6 text-center text-sm text-ink-500">Nenhuma conta a receber vencida. 🎉</Td></tr>
+                ) : (
+                  inad.patients.slice(0, 20).map((p) => (
+                    <tr key={p.patient_id ?? 'sem-paciente'}>
+                      <Td className="text-xs font-semibold text-navy-900">{p.patient_name}</Td>
+                      <Td className="text-right text-xs text-ink-700">{p.count}</Td>
+                      <Td className="text-right text-xs font-semibold text-red-700">{formatCurrency(p.amount)}</Td>
+                      <Td className="text-right text-xs text-ink-500">{p.oldest_due ? formatDate(p.oldest_due) : '—'}</Td>
+                      <Td className="text-right text-xs">
+                        <span className={p.days_overdue > 90 ? 'font-bold text-red-700' : p.days_overdue > 60 ? 'font-semibold text-red-700' : 'text-ink-700'}>
+                          {p.days_overdue}
+                        </span>
+                      </Td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </Table>
+          </TableShell>
+          {inad.patients.length > 20 ? (
+            <div className="border-t border-line px-4 py-3 text-xs text-ink-500">
+              Exibindo os 20 maiores de {inad.patients.length} pacientes inadimplentes. Exporte o CSV para a lista completa.
+            </div>
+          ) : null}
         </CardBody>
       </Card>
     </div>

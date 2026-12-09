@@ -2,6 +2,7 @@ import { requireClinicUser } from '@/lib/auth/guards';
 import { hasPermission } from '@/lib/permissions';
 import { withTenant } from '@/lib/db';
 import { getCashFlowReport, getDreReport, normalizeReportPeriod } from '@/lib/clinic/financeiro-etapa6';
+import { getAgingReport, getInadimplenciaReport, normalizeDataBase } from '@/lib/clinic/financeiro-etapa8';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -125,6 +126,61 @@ async function exportCashFlow(clinicId: string, userId: string, params: URLSearc
   return csvResponse(`fluxo-caixa-${from}_${to}.csv`, ['mes','entradas','saidas','resultado','projecao_entradas','projecao_saidas','saldo_acumulado','saldo_projetado'], rows);
 }
 
+async function exportAging(clinicId: string, userId: string, params: URLSearchParams) {
+  const dataBase = normalizeDataBase(params.get('dataBase') ?? undefined);
+  const report = await getAgingReport(userId, clinicId, { dataBase });
+  const money = (n: number) => n.toFixed(2);
+
+  const rows: Array<Record<string, unknown>> = [
+    { secao: 'info', item: `Data-base ${dataBase.split('-').reverse().join('/')} · contas a receber em aberto`, quantidade: '', valor: '', percentual: '', vencimento_mais_antigo: '' },
+    ...report.buckets.map((b) => ({
+      secao: 'faixa',
+      item: b.label,
+      quantidade: b.count,
+      valor: money(b.amount),
+      percentual: b.percent.toFixed(1),
+      vencimento_mais_antigo: '',
+    })),
+    { secao: 'total', item: 'TOTAL EM ABERTO', quantidade: report.openCount, valor: money(report.totalOpen), percentual: '100,0', vencimento_mais_antigo: '' },
+    { secao: 'total', item: 'TOTAL VENCIDO', quantidade: report.overdueCount, valor: money(report.totalOverdue), percentual: '', vencimento_mais_antigo: '' },
+    { secao: 'info', item: '--- Vencidos por categoria ---', quantidade: '', valor: '', percentual: '', vencimento_mais_antigo: '' },
+    ...report.byCategory.map((c) => ({
+      secao: 'categoria',
+      item: c.category_name,
+      quantidade: c.count,
+      valor: money(c.amount),
+      percentual: '',
+      vencimento_mais_antigo: c.oldest_due ? c.oldest_due.split('-').reverse().join('/') : '',
+    })),
+  ];
+
+  return csvResponse(`aging-contas-receber_${dataBase}.csv`, ['secao', 'item', 'quantidade', 'valor', 'percentual', 'vencimento_mais_antigo'], rows);
+}
+
+async function exportInadimplencia(clinicId: string, userId: string, params: URLSearchParams) {
+  const dataBase = normalizeDataBase(params.get('dataBase') ?? undefined);
+  const report = await getInadimplenciaReport(userId, clinicId, { dataBase });
+  const money = (n: number) => n.toFixed(2);
+
+  const rows: Array<Record<string, unknown>> = [
+    { paciente: 'RESUMO', titulos: '', em_atraso: '', vencimento_mais_antigo: '', dias_em_atraso: '' },
+    { paciente: `Total em atraso (${report.overdueCount} título(s))`, titulos: report.overdueCount, em_atraso: money(report.totalOverdue), vencimento_mais_antigo: '', dias_em_atraso: '' },
+    { paciente: `A vencer`, titulos: report.openCount - report.overdueCount, em_atraso: money(report.totalUpcoming), vencimento_mais_antigo: '', dias_em_atraso: '' },
+    { paciente: `Taxa de inadimplência`, titulos: '', em_atraso: `${report.rate.toFixed(1)}%`, vencimento_mais_antigo: '', dias_em_atraso: '' },
+    { paciente: `Pacientes inadimplentes`, titulos: report.patientCount, em_atraso: '', vencimento_mais_antigo: '', dias_em_atraso: '' },
+    { paciente: '--- Detalhe por paciente ---', titulos: '', em_atraso: '', vencimento_mais_antigo: '', dias_em_atraso: '' },
+    ...report.patients.map((p) => ({
+      paciente: p.patient_name,
+      titulos: p.count,
+      em_atraso: money(p.amount),
+      vencimento_mais_antigo: p.oldest_due ? p.oldest_due.split('-').reverse().join('/') : '',
+      dias_em_atraso: p.days_overdue,
+    })),
+  ];
+
+  return csvResponse(`inadimplencia_${dataBase}.csv`, ['paciente', 'titulos', 'em_atraso', 'vencimento_mais_antigo', 'dias_em_atraso'], rows);
+}
+
 export async function GET(request: Request) {
   const user = await requireClinicUser();
   const canExport = await hasPermission(user.id, user.activeClinicId, 'financeiro:export');
@@ -138,5 +194,7 @@ export async function GET(request: Request) {
 
   if (type === 'dre') return exportDre(user.activeClinicId, user.id, params);
   if (type === 'cashflow') return exportCashFlow(user.activeClinicId, user.id, params);
+  if (type === 'aging') return exportAging(user.activeClinicId, user.id, params);
+  if (type === 'inadimplencia') return exportInadimplencia(user.activeClinicId, user.id, params);
   return exportTransactions(user.id, user.activeClinicId);
 }
