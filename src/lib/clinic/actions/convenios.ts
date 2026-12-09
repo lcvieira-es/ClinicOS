@@ -12,6 +12,7 @@ import {
   isRedirectError,
   isUuid,
 } from '@/lib/clinic/validation';
+import { assertClinicReference } from '@/lib/clinic/financeiro';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -23,6 +24,10 @@ const claimSchema = z.object({
   procedureName: z.string().trim().optional(),
   presentedAmount: z.string().trim().min(1, 'Valor apresentado obrigatório.'),
   notes: z.string().trim().optional(),
+  contractId: z.string().trim().optional(),
+  planId: z.string().trim().optional(),
+  guideType: z.string().trim().optional(),
+  unitId: z.string().trim().optional(),
 });
 
 function clean(value: string | undefined | null): string | null {
@@ -62,15 +67,25 @@ export async function createClaimAction(formData: FormData) {
 
   try {
     await withTenant({ userId: access.user.id, clinicId: access.user.activeClinicId }, async (tx) => {
+      const contractId = await assertClinicReference(tx, access.user.activeClinicId, 'insurance_contracts', clean(data.contractId), 'Contrato');
+      const planId = await assertClinicReference(tx, access.user.activeClinicId, 'insurance_plans', clean(data.planId), 'Plano');
+      const unitId = await assertClinicReference(tx, access.user.activeClinicId, 'clinic_units', clean(data.unitId), 'Unidade');
+
       await tx.query(
         `insert into insurance_claims
-           (clinic_id, patient_id, provider_id, guide_number, tuss_code, procedure_name, presented_amount, status, notes, created_by)
+           (clinic_id, patient_id, provider_id, contract_id, plan_id, unit_id, guide_type,
+            guide_number, tuss_code, procedure_name, presented_amount, status, notes, created_by)
          values
-           ($1, $2::uuid, $3::uuid, $4, $5, $6, $7, 'rascunho', $8, $9::uuid)`,
+           ($1, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::uuid, $7,
+            $8, $9, $10, $11, 'rascunho', $12, $13::uuid)`,
         [
           access.user.activeClinicId,
           data.patientId,
           data.providerId,
+          contractId,
+          planId,
+          unitId,
+          clean(data.guideType),
           data.guideNumber,
           clean(data.tussCode),
           clean(data.procedureName),
@@ -81,18 +96,22 @@ export async function createClaimAction(formData: FormData) {
       );
     });
     revalidatePath('/app/convenios');
-    redirect(`/app/convenios?msg=${encodeURIComponent('Guia criada.')}`);
+    revalidatePath('/app/convenios/guias');
+    redirect(`/app/convenios/guias?msg=${encodeURIComponent('Guia criada.')}`);
   } catch (error) {
     if (isRedirectError(error)) throw error;
-    redirect(`/app/convenios?erro=${encodeURIComponent(errorMessage(error))}`);
+    redirect(`/app/convenios/guias?erro=${encodeURIComponent(errorMessage(error))}`);
   }
 }
+
+const CLAIM_BACK_PATHS = ['/app/convenios', '/app/convenios/guias', '/app/convenios/glosas', '/app/convenios/relatorios'];
 
 export async function setClaimStatusAction(formData: FormData) {
   const claimId = String(formData.get('claimId') ?? '');
   const status = String(formData.get('status') ?? '');
   const approvedAmount = String(formData.get('approvedAmount') ?? '').trim();
-  const back = '/app/convenios';
+  const rawBack = String(formData.get('back') ?? '').trim();
+  const back = CLAIM_BACK_PATHS.includes(rawBack) ? rawBack : '/app/convenios';
   const access = await guardAction('convenios', 'convenios:edit', back);
 
   if (!isUuid(claimId)) {
@@ -128,6 +147,7 @@ export async function setClaimStatusAction(formData: FormData) {
       },
     );
     revalidatePath('/app/convenios');
+    revalidatePath('/app/convenios/guias');
     redirect(`${back}?msg=${encodeURIComponent('Status da guia atualizado.')}`);
   } catch (error) {
     if (isRedirectError(error)) throw error;

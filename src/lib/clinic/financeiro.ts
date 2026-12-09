@@ -189,7 +189,7 @@ export function normalizeOriginType(value?: string | null): FinanceOriginType {
 export async function assertClinicReference(
   tx: { query<T = Record<string, unknown>>(sql: string, params?: unknown[]): Promise<T[]> },
   clinicId: string,
-  table: 'patients' | 'professionals' | 'clinic_units' | 'financial_categories' | 'appointments',
+  table: 'patients' | 'professionals' | 'clinic_units' | 'financial_categories' | 'appointments' | 'insurance_contracts' | 'insurance_plans',
   id: string | null | undefined,
   label: string,
 ): Promise<string | null> {

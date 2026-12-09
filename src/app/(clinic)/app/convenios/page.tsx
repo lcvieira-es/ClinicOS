@@ -9,7 +9,9 @@ import {
   Building,
   CalendarClock,
   ClipboardCheck,
+  ClipboardList,
   FileText,
+  Gavel,
   LayoutDashboard,
   ListChecks,
   ShieldCheck,
@@ -24,6 +26,7 @@ import {
   listPendingCoverages,
 } from '@/lib/clinic/convenios-data';
 import { listClaims } from '@/lib/clinic/convenios';
+import { getGlosaSummary } from '@/lib/clinic/convenios-glosas';
 
 export const metadata: Metadata = { title: 'Convênios · ClinicOS' };
 
@@ -41,6 +44,8 @@ const areas = [
   { href: '/app/convenios/coberturas', label: 'Coberturas', icon: ListChecks, desc: 'Procedimentos e TUSS' },
   { href: '/app/convenios/tabelas', label: 'Tabelas de preços', icon: TableProperties, desc: 'Valores contratados por procedimento' },
   { href: '/app/convenios/autorizacoes', label: 'Autorizações', icon: ClipboardCheck, desc: 'Regras e solicitações' },
+  { href: '/app/convenios/guias', label: 'Guias', icon: ClipboardList, desc: 'Emissão, envio e status das guias' },
+  { href: '/app/convenios/glosas', label: 'Glosas', icon: Gavel, desc: 'Contestação e recuperação de valores' },
   { href: '/app/convenios/documentos', label: 'Documentos', icon: FileText, desc: 'Arquivos com acesso restrito' },
   { href: '/app/convenios/pacientes', label: 'Vínculos de pacientes', icon: Wallet, desc: 'Carteirinhas e planos dos pacientes' },
   { href: '/app/convenios/relatorios', label: 'Relatórios', icon: LayoutDashboard, desc: 'Indicadores e pendências' },
@@ -57,11 +62,12 @@ export default async function ConveniosPage({
   }
   const sp = await searchParams;
   const ctx = { userId: access.user.id, clinicId: access.user.activeClinicId };
-  const [dash, expiring, pending, claims] = await Promise.all([
+  const [dash, expiring, pending, claims, glosas] = await Promise.all([
     getDashboard(ctx),
     listExpiringContracts(ctx),
     listPendingCoverages(ctx),
     listClaims(ctx.userId, ctx.clinicId),
+    getGlosaSummary(ctx),
   ]);
 
   return (
@@ -166,7 +172,10 @@ export default async function ConveniosPage({
       </Card>
 
       <Card>
-        <CardHeader title="Últimas guias" description={`${dash.claims} registro(s) · apresentado ${money(dash.claimsPresented)} · aprovado ${money(dash.claimsApproved)}`} />
+        <CardHeader
+          title="Últimas guias"
+          description={`${dash.claims} registro(s) · apresentado ${money(dash.claimsPresented)} · aprovado ${money(dash.claimsApproved)} · glosas: ${glosas.total} (${money(String(glosas.amountOpen))} em aberto)`}
+        />
         <CardBody>
           {claims.length === 0 ? (
             <p className="text-[15px] text-ink-500">Nenhuma guia cadastrada.</p>

@@ -4,6 +4,8 @@ import { requireModule } from '@/lib/clinic/module-guard';
 import { AccessRestricted } from '@/components/feedback/access-restricted';
 import { listInsuranceProviders } from '@/lib/clinic/convenios';
 import { listPatientOptions } from '@/lib/clinic/patients';
+import { listContractOptions } from '@/lib/clinic/convenios-glosas';
+import { listPlanOptions, listUnitOptions } from '@/lib/clinic/convenios-data';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -12,6 +14,8 @@ import { createClaimAction } from '@/lib/clinic/actions/convenios';
 
 export const metadata = { title: 'Nova guia' };
 
+const GUIDE_TYPES = ['Consulta', 'Procedimento', 'Exame', 'Sessão', 'Internação', 'Outro'];
+
 export default async function NewGuiaPage() {
   const access = await requireModule('convenios');
   if (!access.allowed || !access.permissions.has('convenios:create')) {
@@ -19,9 +23,13 @@ export default async function NewGuiaPage() {
   }
 
   const user = access.user;
-  const [providers, patients] = await Promise.all([
+  const ctx = { userId: user.id, clinicId: user.activeClinicId };
+  const [providers, patients, contracts, plans, units] = await Promise.all([
     listInsuranceProviders(user.id, user.activeClinicId),
     listPatientOptions(user.id, user.activeClinicId),
+    listContractOptions(ctx),
+    listPlanOptions(ctx),
+    listUnitOptions(ctx),
   ]);
 
   return (
@@ -61,6 +69,46 @@ export default async function NewGuiaPage() {
                   {providers.map((provider) => (
                     <option key={provider.id} value={provider.id}>
                       {provider.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Contrato" htmlFor="contractId">
+                <Select id="contractId" name="contractId" defaultValue="">
+                  <option value="">Sem contrato vinculado</option>
+                  {contracts.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.label}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Plano" htmlFor="planId">
+                <Select id="planId" name="planId" defaultValue="">
+                  <option value="">Sem plano vinculado</option>
+                  {plans.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Tipo de guia" htmlFor="guideType">
+                <Select id="guideType" name="guideType" defaultValue="">
+                  <option value="">Não informado</option>
+                  {GUIDE_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+              <Field label="Unidade" htmlFor="unitId">
+                <Select id="unitId" name="unitId" defaultValue="">
+                  <option value="">Não informada</option>
+                  {units.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name}
                     </option>
                   ))}
                 </Select>

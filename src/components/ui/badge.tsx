@@ -95,6 +95,11 @@ const statusMap: Record<string, { label: string; tone: BadgeTone }> = {
   autorizada: { label: 'Autorizada', tone: 'success' },
   parcialmente_autorizada: { label: 'Parcialmente autorizada', tone: 'warning' },
   negada: { label: 'Negada', tone: 'danger' },
+  contestada: { label: 'Contestada', tone: 'info' },
+  recuperada: { label: 'Recuperada', tone: 'success' },
+  perdida: { label: 'Perdida', tone: 'danger' },
+  aceita: { label: 'Aceita', tone: 'neutral' },
+  total: { label: 'Total', tone: 'danger' },
 };
 
 export function StatusBadge({ status, className }: { status: string; className?: string }) {

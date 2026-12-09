@@ -4,10 +4,12 @@ import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { PageHeader } from '@/components/ui/page-header';
 import { StatCard } from '@/components/ui/stat-card';
 import { Table, TableEmpty, TableShell, Td, Th } from '@/components/ui/table';
-import { Building, ClipboardCheck, FileText, ShieldCheck } from 'lucide-react';
+import { Building, ClipboardCheck, FileText, Gavel, ShieldCheck } from 'lucide-react';
 import { requireModule } from '@/lib/clinic/module-guard';
 import { AccessRestricted } from '@/components/feedback/access-restricted';
 import { getDashboard, listExpiringContracts, listPendingCoverages } from '@/lib/clinic/convenios-data';
+import { getGlosaByReason, getGlosaSummary, glosaReasonLabel } from '@/lib/clinic/convenios-glosas';
+import { formatCurrency } from '@/lib/format';
 
 export const metadata: Metadata = { title: 'Relatórios · Convênios · ClinicOS' };
 
@@ -21,8 +23,9 @@ export default async function RelatoriosPage({
   if (!access.permissions.has('convenios:relatorios')) return <AccessRestricted homeHref="/app/convenios" homeLabel="Voltar ao dashboard" />;
   const sp = await searchParams;
   const ctx = { userId: access.user.id, clinicId: access.user.activeClinicId };
-  const [d, expiring, pending] = await Promise.all([
+  const [d, expiring, pending, glosaSummary, glosaByReason] = await Promise.all([
     getDashboard(ctx), listExpiringContracts(ctx), listPendingCoverages(ctx),
+    getGlosaSummary(ctx), getGlosaByReason(ctx),
   ]);
   const money = (v: string) => Number(v).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
@@ -55,6 +58,68 @@ export default async function RelatoriosPage({
           </dl>
         </CardBody></Card>
       </div>
+
+      <Card>
+        <CardHeader
+          title="Glosas"
+          description={`${glosaSummary.total} glosa(s) · ${glosaSummary.openCount} abertas · ${glosaSummary.contestedCount} contestadas${glosaSummary.overdueCount > 0 ? ` · ${glosaSummary.overdueCount} com prazo vencido` : ''}`}
+        />
+        <CardBody>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="rounded-xl border border-line p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-ink-400">Valor glosado</p>
+              <p className="mt-1 text-lg font-bold text-red-700">{formatCurrency(glosaSummary.amountTotal)}</p>
+            </div>
+            <div className="rounded-xl border border-line p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-ink-400">Em aberto</p>
+              <p className="mt-1 text-lg font-bold text-navy-900">{formatCurrency(glosaSummary.amountOpen)}</p>
+            </div>
+            <div className="rounded-xl border border-line p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-ink-400">Recuperado</p>
+              <p className="mt-1 text-lg font-bold text-emerald-700">{formatCurrency(glosaSummary.recovered)}</p>
+            </div>
+            <div className="rounded-xl border border-line p-3">
+              <p className="text-[11px] font-bold uppercase tracking-wide text-ink-400">Taxa de recuperação</p>
+              <p className="mt-1 text-lg font-bold text-navy-900">
+                {glosaSummary.amountTotal > 0
+                  ? `${((glosaSummary.recovered / glosaSummary.amountTotal) * 100).toFixed(1).replace('.', ',')}%`
+                  : '—'}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4">
+            <p className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-400">
+              <Gavel className="h-3.5 w-3.5" /> Por motivo
+            </p>
+            <TableShell>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Motivo</Th>
+                    <Th className="text-right">Quantidade</Th>
+                    <Th className="text-right">Glosado</Th>
+                    <Th className="text-right">Recuperado</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {glosaByReason.length === 0 ? (
+                    <TableEmpty colSpan={4}>Sem glosas registradas.</TableEmpty>
+                  ) : (
+                    glosaByReason.map((r) => (
+                      <tr key={r.reason_category}>
+                        <Td className="text-xs font-semibold text-navy-900">{glosaReasonLabel(r.reason_category)}</Td>
+                        <Td className="text-right text-xs text-ink-700">{r.count}</Td>
+                        <Td className="text-right text-xs font-semibold text-red-700">{formatCurrency(r.amount)}</Td>
+                        <Td className="text-right text-xs text-emerald-700">{formatCurrency(r.recovered)}</Td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </Table>
+            </TableShell>
+          </div>
+        </CardBody>
+      </Card>
 
       <Card>
         <CardHeader title="Contratos próximos do vencimento" />
