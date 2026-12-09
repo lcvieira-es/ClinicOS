@@ -13,6 +13,8 @@ import { listBankAccounts, listBankTransactions } from '@/lib/clinic/financeiro-
 import { createBankAccountAction, createBankTransactionAction, createBankTransferAction, reconcileBankTransactionAction } from '@/lib/clinic/actions/financeiro-banco';
 import { listPayouts, listUnbilledAppointments } from '@/lib/clinic/financeiro-etapa4';
 import { generateAppointmentChargeAction, createPayoutAction, markPayoutPaidAction } from '@/lib/clinic/actions/financeiro-etapa4';
+import { listPayoutRules, listPayoutItems, type PayoutDetailItem, type PayoutRuleItem } from '@/lib/clinic/financeiro-etapa5';
+import { createPayoutRuleAction, togglePayoutRuleAction, createDetailedPayoutAction, updatePayoutAdjustmentsAction, addPayoutItemAction, removePayoutItemAction, cancelPayoutAction } from '@/lib/clinic/actions/financeiro-etapa5';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -77,6 +79,15 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
 
   const { items: transactions, total, pageSize } = txResult;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
+
+  const [payoutRules, payoutItems] = await Promise.all([
+    listPayoutRules(user.id, user.activeClinicId),
+    listPayoutItems(user.id, user.activeClinicId, payouts.map((p) => p.id)),
+  ]);
+  const itemsByPayout = payoutItems.reduce<Record<string, PayoutDetailItem[]>>((acc, item) => {
+    (acc[item.payout_id] ??= []).push(item);
+    return acc;
+  }, {});
 
   return (
     <div className="animate-fade">
@@ -462,13 +473,165 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
             ) : null}
             {payouts.length > 0 ? <ul className="space-y-2 text-sm">{payouts.slice(0,8).map((p)=>(
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2">
-                <span>{p.professional_name} • {formatDate(p.period_start)} a {formatDate(p.period_end)} • Bruto {formatCurrency(p.gross_amount)} • Repasse {formatCurrency(p.payout_amount)} <Badge tone={p.status==='pago'?'success':'warning'}>{p.status}</Badge></span>
+                <span>{p.professional_name} • {formatDate(p.period_start)} a {formatDate(p.period_end)} • Bruto {formatCurrency(p.gross_amount)} • Comissão {formatCurrency(p.commission_amount)}{Number(p.discount_amount) > 0 ? ` • Desconto ${formatCurrency(p.discount_amount)}` : ''}{Number(p.tax_amount) > 0 ? ` • Imposto ${formatCurrency(p.tax_amount)}` : ''} • Líquido {formatCurrency(p.payout_amount)} <Badge tone={p.status==='pago'?'success':p.status==='cancelado'?'danger':'warning'}>{p.status}</Badge></span>
                 {canEdit && p.status==='aberto' ? <form action={markPayoutPaidAction}><input type="hidden" name="payoutId" value={p.id} /><button type="submit" className="rounded-lg bg-emerald-600 px-2 py-1 text-xs font-semibold text-white">Marcar pago</button></form> : null}
               </li>
             ))}</ul> : <p className="text-sm text-ink-500">Nenhum repasse calculado.</p>}
           </CardBody>
         </Card>
       </div>
+
+      <div className="mt-6 grid gap-4 xl:grid-cols-2">
+        <Card>
+          <CardHeader title="Regras de comissão (Etapa 5)" description="Percentual por critério: profissional, tipo, categoria ou procedimento. A regra mais específica vence (profissional > procedimento > tipo > categoria)." />
+          <CardBody className="space-y-4">
+            {canCreate ? (
+              <form action={createPayoutRuleAction} className="grid gap-2 sm:grid-cols-2">
+                <Field label="Profissional" htmlFor="prProf"><Select id="prProf" name="professionalId" defaultValue=""><option value="">Qualquer</option>{professionals.map((p)=><option key={p.id} value={p.id}>{p.full_name}</option>)}</Select></Field>
+                <Field label="Tipo de atendimento" htmlFor="prType"><Select id="prType" name="appointmentType" defaultValue=""><option value="">Qualquer</option><option value="consulta">Consulta</option><option value="retorno">Retorno</option><option value="procedimento">Procedimento</option><option value="teleconsulta">Teleconsulta</option><option value="avaliacao">Avaliação</option></Select></Field>
+                <Field label="Categoria financeira" htmlFor="prCat"><Select id="prCat" name="categoryId" defaultValue=""><option value="">Qualquer</option>{categories.map((c)=><option key={c.id} value={c.id}>{c.name}</option>)}</Select></Field>
+                <Field label="Procedimento contém" htmlFor="prProc"><Input id="prProc" name="procedureMatch" placeholder="Ex.: implante" /></Field>
+                <Field label="Comissão (%) *" htmlFor="prPct"><Input id="prPct" name="commissionPercent" required placeholder="50" /></Field>
+                <Field label="Prioridade" htmlFor="prPri"><Input id="prPri" name="priority" type="number" min={0} max={999} defaultValue={0} /></Field>
+                <Field label="Vigência de" htmlFor="prFrom"><Input id="prFrom" name="validFrom" type="date" /></Field>
+                <Field label="Vigência até" htmlFor="prTo"><Input id="prTo" name="validUntil" type="date" /></Field>
+                <div className="sm:col-span-2"><button type="submit" className="rounded-xl bg-navy-900 px-4 py-2 text-sm font-semibold text-white hover:bg-navy-800">Criar regra</button></div>
+              </form>
+            ) : <p className="text-sm text-ink-500">Sem permissão para criar regras.</p>}
+            {payoutRules.length > 0 ? (
+              <ul className="space-y-2 text-sm">
+                {payoutRules.map((r: PayoutRuleItem) => (
+                  <li key={r.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-line/60 pt-2">
+                    <span className="min-w-0">
+                      <Badge tone={r.is_active ? 'mint' : 'neutral'}>{r.is_active ? 'ativa' : 'inativa'}</Badge>{' '}
+                      <span className="text-ink-700">
+                        {r.professional_name ?? 'Qualquer profissional'} • {r.appointment_type ?? 'qualquer tipo'}
+                        {r.category_name ? ` • ${r.category_name}` : ''}
+                        {r.procedure_match ? ` • contém "${r.procedure_match}"` : ''}
+                        {' • '}{Number(r.commission_percent)}% • prioridade {r.priority}
+                        {r.valid_from || r.valid_until ? ` • vig. ${r.valid_from ? formatDate(r.valid_from) : '...'} a ${r.valid_until ? formatDate(r.valid_until) : '...'}` : ''}
+                      </span>
+                    </span>
+                    {canEdit ? (
+                      <form action={togglePayoutRuleAction}>
+                        <input type="hidden" name="ruleId" value={r.id} />
+                        <button type="submit" className="rounded-lg border border-line px-2 py-1 text-[10px] font-semibold text-ink-700 hover:bg-sky-25">{r.is_active ? 'Desativar' : 'Ativar'}</button>
+                      </form>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="text-sm text-ink-500">Nenhuma regra cadastrada — vale o percentual padrão do profissional.</p>}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader title="Repasse detalhado (Etapa 5)" description="Gera um item em medical_payout_items por receita paga do período, aplicando regras, desconto e imposto. Receitas já repassadas não são duplicadas." />
+          <CardBody>
+            {canCreate ? (
+              <form action={createDetailedPayoutAction} className="grid gap-2 sm:grid-cols-2">
+                <Field label="Profissional *" htmlFor="pdProf"><Select id="pdProf" name="professionalId" required defaultValue="">{professionals.map((p)=><option key={p.id} value={p.id}>{p.full_name}</option>)}</Select></Field>
+                <Field label="Comissão padrão (%)" htmlFor="pdPct"><Input id="pdPct" name="commissionPercent" placeholder="Padrão do profissional" /></Field>
+                <Field label="Início *" htmlFor="pdStart"><Input id="pdStart" name="periodStart" type="date" required /></Field>
+                <Field label="Fim *" htmlFor="pdEnd"><Input id="pdEnd" name="periodEnd" type="date" required /></Field>
+                <Field label="Desconto (R$)" htmlFor="pdDisc"><Input id="pdDisc" name="discountAmount" placeholder="0,00" /></Field>
+                <Field label="Imposto retido (R$)" htmlFor="pdTax"><Input id="pdTax" name="taxAmount" placeholder="0,00" /></Field>
+                <Field label="Observações" htmlFor="pdNotes" className="sm:col-span-2"><Input id="pdNotes" name="notes" /></Field>
+                <div className="sm:col-span-2"><button type="submit" className="rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25">Gerar repasse detalhado</button></div>
+              </form>
+            ) : <p className="text-sm text-ink-500">Sem permissão para gerar repasses.</p>}
+          </CardBody>
+        </Card>
+      </div>
+
+      <Card className="mt-4">
+        <CardHeader title="Itens dos repasses (Etapa 5)" description="Detalhe por repasse: itens, ajustes de desconto/imposto, item manual e cancelamento." />
+        <CardBody className="space-y-4">
+          {payouts.length === 0 ? <p className="text-sm text-ink-500">Nenhum repasse para detalhar.</p> : payouts.map((p) => {
+            const items = itemsByPayout[p.id] ?? [];
+            return (
+              <div key={p.id} className="rounded-xl border border-line p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                  <span className="font-semibold text-navy-900">{p.professional_name} • {formatDate(p.period_start)} a {formatDate(p.period_end)}</span>
+                  <span className="flex flex-wrap items-center gap-2 text-ink-500">
+                    Bruto {formatCurrency(p.gross_amount)} • Comissão {formatCurrency(p.commission_amount)}
+                    {Number(p.discount_amount) > 0 ? ` • Desconto ${formatCurrency(p.discount_amount)}` : ''}
+                    {Number(p.tax_amount) > 0 ? ` • Imposto ${formatCurrency(p.tax_amount)}` : ''}
+                    • Líquido <span className="font-bold text-navy-900">{formatCurrency(p.payout_amount)}</span>
+                    <Badge tone={p.status==='pago'?'success':p.status==='cancelado'?'danger':'warning'}>{p.status}</Badge>
+                  </span>
+                </div>
+                <p className="mt-1 text-xs text-ink-500">{items.length} item(ns) • comissão efetiva {Number(p.commission_percent)}%{p.notes ? ` • Obs.: ${p.notes}` : ''}</p>
+
+                {items.length > 0 ? (
+                  <TableShell className="mt-2"><Table>
+                    <thead><tr><Th>Descrição</Th><Th className="text-right">Base</Th><Th className="text-right">%</Th><Th className="text-right">Comissão</Th><Th>Origem</Th>{canEdit && p.status === 'aberto' ? <Th className="text-right">Ações</Th> : null}</tr></thead>
+                    <tbody>{items.map((it) => (
+                      <tr key={it.id}>
+                        <Td className="text-xs">{it.description ?? '—'}</Td>
+                        <Td className="text-right text-xs">{formatCurrency(it.amount)}</Td>
+                        <Td className="text-right text-xs">{Number(it.commission_percent)}%</Td>
+                        <Td className="text-right text-xs font-semibold">{formatCurrency(it.commission_amount)}</Td>
+                        <Td className="text-xs"><Badge tone={it.source === 'manual' ? 'info' : 'neutral'}>{it.source}</Badge></Td>
+                        {canEdit && p.status === 'aberto' ? (
+                          <Td className="text-right">
+                            <form action={removePayoutItemAction}>
+                              <input type="hidden" name="payoutId" value={p.id} />
+                              <input type="hidden" name="itemId" value={it.id} />
+                              <button type="submit" className="rounded-lg border border-red-200 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-50">Remover</button>
+                            </form>
+                          </Td>
+                        ) : null}
+                      </tr>
+                    ))}</tbody>
+                  </Table></TableShell>
+                ) : <p className="mt-2 text-xs text-ink-400">Sem itens detalhados (repasse da base Etapa 4).</p>}
+
+                {p.status === 'aberto' && (canCreate || canEdit) ? (
+                  <div className="mt-3 grid gap-3 md:grid-cols-2">
+                    {canEdit ? (
+                      <form action={updatePayoutAdjustmentsAction} className="space-y-2 rounded-xl border border-line/70 p-2">
+                        <p className="text-xs font-bold text-navy-900">Desconto / imposto</p>
+                        <input type="hidden" name="payoutId" value={p.id} />
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <label className="text-xs">Desconto (R$)<input name="discountAmount" defaultValue={Number(p.discount_amount) > 0 ? String(p.discount_amount).replace('.', ',') : ''} className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" placeholder="0,00" /></label>
+                          <label className="text-xs">Imposto (R$)<input name="taxAmount" defaultValue={Number(p.tax_amount) > 0 ? String(p.tax_amount).replace('.', ',') : ''} className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" placeholder="0,00" /></label>
+                        </div>
+                        <label className="block text-xs">Observações<input name="notes" defaultValue={p.notes ?? ''} className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" /></label>
+                        <button type="submit" className="rounded-lg border border-line bg-white px-3 py-1 text-xs font-semibold text-ink-700 hover:bg-sky-25">Aplicar ajustes</button>
+                      </form>
+                    ) : <div />}
+                    {canCreate ? (
+                      <form action={addPayoutItemAction} className="space-y-2 rounded-xl border border-line/70 p-2">
+                        <p className="text-xs font-bold text-navy-900">Item manual</p>
+                        <input type="hidden" name="payoutId" value={p.id} />
+                        <label className="block text-xs">Descrição *<input name="description" required minLength={2} className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" /></label>
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          <label className="text-xs">Valor base (R$) *<input name="amount" required className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" placeholder="0,00" /></label>
+                          <label className="text-xs">Comissão (%) *<input name="commissionPercent" required className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" placeholder="50" /></label>
+                        </div>
+                        <button type="submit" className="rounded-lg bg-navy-900 px-3 py-1 text-xs font-semibold text-white hover:bg-navy-800">Adicionar item</button>
+                      </form>
+                    ) : <div />}
+                    {canEdit ? (
+                      <div className="md:col-span-2 border-t border-line/60 pt-2">
+                        <details className="text-left">
+                          <summary className="cursor-pointer list-none rounded-lg border border-red-200 px-2 py-1 text-[10px] font-semibold text-red-700 hover:bg-red-50">Cancelar repasse</summary>
+                          <form action={cancelPayoutAction} className="mt-2 flex w-72 items-center gap-2 rounded-xl border border-line bg-white p-2 shadow-sm">
+                            <input type="hidden" name="payoutId" value={p.id} />
+                            <span className="flex-1 text-[10px] text-ink-600">Os itens voltam a ficar disponíveis para novo repasse.</span>
+                            <button type="submit" className="rounded-lg bg-red-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-red-700">Confirmar</button>
+                          </form>
+                        </details>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </div>
+            );
+          })}
+        </CardBody>
+      </Card>
     </div>
   );
 }
