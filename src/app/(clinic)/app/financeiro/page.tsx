@@ -97,6 +97,9 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
         description="Lançamentos de receitas e despesas com rastreabilidade."
         actions={
           <div className="flex flex-wrap gap-2">
+            <ButtonLink href="/app/financeiro/relatorios" variant="outline" size="md">
+              Relatórios
+            </ButtonLink>
             {canExport ? (
               <a className="inline-flex items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25" href="/api/financeiro/export?type=transactions">Exportar (CSV)</a>
             ) : null}

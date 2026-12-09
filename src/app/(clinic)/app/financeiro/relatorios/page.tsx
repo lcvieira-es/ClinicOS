@@ -1,0 +1,237 @@
+import { ArrowLeft, Download, TrendingUp, Wallet } from 'lucide-react';
+import { requireModule } from '@/lib/clinic/module-guard';
+import { AccessRestricted } from '@/components/feedback/access-restricted';
+import { getDreReport, getCashFlowReport, normalizeReportPeriod, type DreLine } from '@/lib/clinic/financeiro-etapa6';
+import { PageHeader } from '@/components/ui/page-header';
+import { Card, CardBody, CardHeader } from '@/components/ui/card';
+import { ButtonLink } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Field, Input, Select } from '@/components/ui/input';
+import { Table, TableShell, Td, Th } from '@/components/ui/table';
+import { StatCard } from '@/components/ui/stat-card';
+import { formatCurrency } from '@/lib/format';
+
+export const metadata = { title: 'Relatórios financeiros' };
+
+type Sp = { de?: string; ate?: string; base?: string };
+
+function variation(current: number, previous: number): string | null {
+  if (previous === 0) return null;
+  const v = Math.round(((current - previous) / Math.abs(previous)) * 10000) / 100;
+  return `vs. anterior: ${v >= 0 ? '+' : ''}${v.toFixed(1).replace('.', ',')}%`;
+}
+
+function monthLabel(key: string): string {
+  return `${key.slice(5, 7)}/${key.slice(0, 4)}`;
+}
+
+function TotalRow({ label, gross, discounts, interests, net, strong }: { label: string; gross: number; discounts: number; interests: number; net: number; strong?: boolean }) {
+  return (
+    <tr className={`bg-slate-50/70 ${strong ? 'text-navy-900' : 'text-ink-700'}`}>
+      <Td className={`text-xs ${strong ? 'font-bold' : 'font-semibold'}`}>{label}</Td>
+      <Td className="text-right text-xs">—</Td>
+      <Td className="text-right text-xs font-semibold">{formatCurrency(gross)}</Td>
+      <Td className="text-right text-xs font-semibold">{formatCurrency(discounts)}</Td>
+      <Td className="text-right text-xs font-semibold">{formatCurrency(interests)}</Td>
+      <Td className={`text-right text-xs ${strong ? 'font-bold' : 'font-semibold'}`}>{formatCurrency(net)}</Td>
+    </tr>
+  );
+}
+
+function LineRow({ line }: { line: DreLine }) {
+  return (
+    <tr>
+      <Td className="text-xs text-ink-700">{line.category_name}</Td>
+      <Td className="text-right text-xs text-ink-500">{line.count}</Td>
+      <Td className="text-right text-xs">{formatCurrency(line.gross)}</Td>
+      <Td className="text-right text-xs text-ink-500">{formatCurrency(line.discounts)}</Td>
+      <Td className="text-right text-xs text-ink-500">{formatCurrency(line.interests)}</Td>
+      <Td className="text-right text-xs font-semibold text-navy-900">{formatCurrency(line.net)}</Td>
+    </tr>
+  );
+}
+
+export default async function FinanceiroRelatoriosPage({ searchParams }: { searchParams: Promise<Sp> }) {
+  const access = await requireModule('financeiro');
+  if (!access.allowed) {
+    return <AccessRestricted homeHref="/app/painel" homeLabel="Voltar ao painel" />;
+  }
+
+  const sp = await searchParams;
+  const user = access.user;
+  const canExport = access.permissions.has('financeiro:export');
+  const { from, to, basis } = normalizeReportPeriod({ de: sp.de, ate: sp.ate, base: sp.base });
+
+  const [dre, flow] = await Promise.all([
+    getDreReport(user.id, user.activeClinicId, { from, to, basis }),
+    getCashFlowReport(user.id, user.activeClinicId, { from, to }),
+  ]);
+
+  const revenueLines = dre.lines.filter((l) => l.type === 'receita');
+  const expenseLines = dre.lines.filter((l) => l.type === 'despesa');
+  const exportHref = (type: string) => `/api/financeiro/export?type=${type}&de=${from}&ate=${to}&base=${basis}`;
+  const resultTone = dre.result >= 0 ? 'success' : 'danger';
+  const resultHint = variation(dre.result, dre.previous.result);
+
+  return (
+    <div className="animate-fade">
+      <PageHeader
+        eyebrow="Gestão"
+        title="Relatórios financeiros"
+        description="DRE por categoria e fluxo de caixa com projeção de títulos em aberto."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink href="/app/financeiro" variant="outline" size="sm">
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Voltar
+            </ButtonLink>
+            {canExport ? (
+              <>
+                <a className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25" href={exportHref('dre')}>
+                  <Download className="h-3.5 w-3.5" /> DRE (CSV)
+                </a>
+                <a className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25" href={exportHref('cashflow')}>
+                  <Download className="h-3.5 w-3.5" /> Fluxo (CSV)
+                </a>
+              </>
+            ) : null}
+          </div>
+        }
+      />
+
+      <Card className="mb-5">
+        <CardBody className="!p-4">
+          <form method="get" action="/app/financeiro/relatorios" className="grid gap-2 md:grid-cols-4 items-end">
+            <Field label="De" htmlFor="de"><Input id="de" name="de" type="date" defaultValue={from} /></Field>
+            <Field label="Até" htmlFor="ate"><Input id="ate" name="ate" type="date" defaultValue={to} /></Field>
+            <Field label="Base de apuração" htmlFor="base">
+              <Select id="base" name="base" defaultValue={basis}>
+                <option value="caixa">Caixa (pagos no período)</option>
+                <option value="competencia">Competência (faturados no período)</option>
+              </Select>
+            </Field>
+            <div className="flex gap-2">
+              <button type="submit" className="inline-flex h-10 items-center justify-center rounded-xl bg-navy-900 px-4 text-sm font-semibold text-white hover:bg-navy-800">Aplicar</button>
+              <a href="/app/financeiro/relatorios" className="inline-flex h-10 items-center justify-center rounded-xl border border-line bg-white px-4 text-sm font-semibold text-ink-700 hover:bg-sky-25">Limpar</a>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
+
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard label="Receita líquida" value={formatCurrency(dre.revenue.net)} hint={variation(dre.revenue.net, dre.previous.revenue) ?? undefined} icon={Wallet} tone="success" />
+        <StatCard label="Despesas" value={formatCurrency(dre.expense.net)} hint={variation(dre.expense.net, dre.previous.expense) ?? undefined} icon={Wallet} tone="danger" />
+        <StatCard label="Resultado do período" value={formatCurrency(dre.result)} hint={resultHint ?? undefined} icon={TrendingUp} tone={resultTone as 'success' | 'danger'} />
+        <StatCard label="Margem sobre receita" value={`${dre.margin.toFixed(1).replace('.', ',')}%`} hint={`Período anterior: ${formatCurrency(dre.previous.result)}`} icon={TrendingUp} tone="info" />
+      </div>
+
+      <Card className="mt-5">
+        <CardHeader
+          title="DRE — Demonstração do resultado"
+          description={`De ${from.split('-').reverse().join('/')} a ${to.split('-').reverse().join('/')} • base ${basis === 'caixa' ? 'caixa (lançamentos pagos)' : 'competência (lançamentos do período)'}. Estornos e cancelamentos excluídos.`}
+        />
+        <CardBody className="p-0">
+          <TableShell>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Categoria</Th>
+                  <Th className="text-right">Lançamentos</Th>
+                  <Th className="text-right">Bruto</Th>
+                  <Th className="text-right">Descontos</Th>
+                  <Th className="text-right">Juros/Multas</Th>
+                  <Th className="text-right">Líquido</Th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr className="bg-mint-400/10">
+                  <Td colSpan={6} className="text-xs font-bold uppercase tracking-wide text-navy-900">Receitas</Td>
+                </tr>
+                {revenueLines.length === 0 ? (
+                  <tr><Td colSpan={6} className="px-4 py-6 text-center text-sm text-ink-500">Sem receitas no período.</Td></tr>
+                ) : revenueLines.map((l) => <LineRow key={`r-${l.category_id ?? l.category_name}`} line={l} />)}
+                <TotalRow label="Total de receitas" gross={dre.revenue.gross} discounts={dre.revenue.discounts} interests={dre.revenue.interests} net={dre.revenue.net} />
+                <tr className="bg-sky-50/70">
+                  <Td colSpan={6} className="text-xs font-bold uppercase tracking-wide text-navy-900">Despesas</Td>
+                </tr>
+                {expenseLines.length === 0 ? (
+                  <tr><Td colSpan={6} className="px-4 py-6 text-center text-sm text-ink-500">Sem despesas no período.</Td></tr>
+                ) : expenseLines.map((l) => <LineRow key={`d-${l.category_id ?? l.category_name}`} line={l} />)}
+                <TotalRow label="Total de despesas" gross={dre.expense.gross} discounts={dre.expense.discounts} interests={dre.expense.interests} net={dre.expense.net} />
+                <tr className={dre.result >= 0 ? 'bg-emerald-50' : 'bg-red-50'}>
+                  <Td className="text-xs font-bold text-navy-900">RESULTADO (receita − despesa)</Td>
+                  <Td className="text-right text-xs">—</Td>
+                  <Td className="text-right text-xs">—</Td>
+                  <Td className="text-right text-xs">—</Td>
+                  <Td className="text-right text-xs">—</Td>
+                  <Td className={`text-right text-sm font-bold ${dre.result >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatCurrency(dre.result)}</Td>
+                </tr>
+              </tbody>
+            </Table>
+          </TableShell>
+          <div className="border-t border-line px-4 py-3 text-xs text-ink-500">
+            Período anterior ({dre.previous.from.split('-').reverse().join('/')} a {dre.previous.to.split('-').reverse().join('/')}): receitas {formatCurrency(dre.previous.revenue)} • despesas {formatCurrency(dre.previous.expense)} • resultado {formatCurrency(dre.previous.result)}
+            {resultHint ? <span className="ml-1 font-semibold text-navy-900">({resultHint})</span> : null}
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card className="mt-5">
+        <CardHeader
+          title="Fluxo de caixa"
+          description={`Realizado por mês + projeção dos títulos em aberto (vencidos somados ao 1º mês). Horizonte de ${flow.months.length} mês(es).`}
+          action={canExport ? <a className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink-700 hover:bg-sky-25" href={exportHref('cashflow')}><Download className="h-3.5 w-3.5" /> CSV</a> : null}
+        />
+        <CardBody className="p-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3 text-xs text-ink-600">
+            <span>Saldo inicial (realizado antes do período): <span className="font-bold text-navy-900">{formatCurrency(flow.openingBalance)}</span></span>
+            <span>Saldo final realizado: <span className="font-bold text-navy-900">{formatCurrency(flow.finalRealized)}</span> • projetado: <span className="font-bold text-navy-900">{formatCurrency(flow.finalProjected)}</span></span>
+          </div>
+          <TableShell>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Mês</Th>
+                  <Th className="text-right">Entradas</Th>
+                  <Th className="text-right">Saídas</Th>
+                  <Th className="text-right">Resultado</Th>
+                  <Th className="text-right">Prev. entradas</Th>
+                  <Th className="text-right">Prev. saídas</Th>
+                  <Th className="text-right">Saldo acumulado</Th>
+                  <Th className="text-right">Saldo projetado</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {flow.months.map((m) => (
+                  <tr key={m.month}>
+                    <Td className="text-xs font-semibold text-navy-900">{monthLabel(m.month)}</Td>
+                    <Td className="text-right text-xs text-emerald-700">{formatCurrency(m.inflow)}</Td>
+                    <Td className="text-right text-xs text-red-700">{formatCurrency(m.outflow)}</Td>
+                    <Td className={`text-right text-xs font-semibold ${m.inflow - m.outflow >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatCurrency(m.inflow - m.outflow)}</Td>
+                    <Td className="text-right text-xs text-ink-500">{formatCurrency(m.projInflow)}</Td>
+                    <Td className="text-right text-xs text-ink-500">{formatCurrency(m.projOutflow)}</Td>
+                    <Td className="text-right text-xs font-semibold text-navy-900">{formatCurrency(m.balanceRealized)}</Td>
+                    <Td className="text-right text-xs font-semibold text-navy-900">{formatCurrency(m.balanceProjected)}</Td>
+                  </tr>
+                ))}
+                <tr className="bg-slate-50/70">
+                  <Td className="text-xs font-bold text-navy-900">Total</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(flow.totals.inflow)}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(flow.totals.outflow)}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(flow.totals.inflow - flow.totals.outflow)}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(flow.totals.projInflow)}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(flow.totals.projOutflow)}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(flow.finalRealized)}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(flow.finalProjected)}</Td>
+                </tr>
+              </tbody>
+            </Table>
+          </TableShell>
+          <div className="border-t border-line px-4 py-3 text-xs text-ink-500">
+            <Badge tone="info">Projeção</Badge> considera pendentes e atrasados com vencimento até {to.split('-').reverse().join('/')} (valor restante). Títulos já vencidos antes do início do período entram no primeiro mês.
+          </div>
+        </CardBody>
+      </Card>
+    </div>
+  );
+}
