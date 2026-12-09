@@ -100,6 +100,9 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
             <ButtonLink href="/app/financeiro/relatorios" variant="outline" size="md">
               Relatórios
             </ButtonLink>
+            <ButtonLink href="/app/financeiro/cobrancas" variant="outline" size="md">
+              Cobranças
+            </ButtonLink>
             {canExport ? (
               <a className="inline-flex items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25" href="/api/financeiro/export?type=transactions">Exportar (CSV)</a>
             ) : null}

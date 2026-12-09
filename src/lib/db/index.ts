@@ -4,6 +4,7 @@ import { ensureDatabaseReady } from './bootstrap';
 import {
   rawTransaction,
   rawTrustedQuery,
+  rawTrustedTransaction,
   type DbRow,
   type Queryable,
   type TenantContext,
@@ -44,4 +45,16 @@ export async function withPlatform<T>(
 ): Promise<T> {
   await ensureDatabaseReady();
   return rawTransaction({ userId, clinicId: null }, callback);
+}
+
+/**
+ * Transação privilegiada sem sessão/tenant — usada por webhooks de
+ * integração (ex.: gateway de pagamento). Não aplica RLS; o chamador
+ * deve validar clínica e registros antes de escrever.
+ */
+export async function withTrustedTransaction<T>(
+  callback: (tx: Queryable) => Promise<T>,
+): Promise<T> {
+  await ensureDatabaseReady();
+  return rawTrustedTransaction(callback);
 }

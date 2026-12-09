@@ -218,6 +218,49 @@ export async function rawTransaction<T>(
   }
 }
 
+/**
+ * Transação privilegiada sem contexto de tenant (webhooks e integrações
+ * sem sessão). Não configura RLS: o chamador é responsável por validar
+ * clínica/registro antes de escrever.
+ */
+export async function rawTrustedTransaction<T>(
+  callback: (tx: Queryable) => Promise<T>,
+): Promise<T> {
+  if (!isPostgres()) {
+    const db = await getPglite();
+    return db.transaction(async (transaction: any) => {
+      const query: SessionQuery = async (sql, params = []) => {
+        const result = await transaction.query(sql, params);
+        return result.rows as DbRow[];
+      };
+      return callback({
+        query: async <T = DbRow>(sql: string, params: unknown[] = []) =>
+          (await query(sql, params)) as T[],
+      });
+    });
+  }
+
+  const client: PoolClient = await getAdminPool().connect();
+  try {
+    await client.query('begin');
+    const query: SessionQuery = async (sql, params = []) => {
+      const result = await client.query(sql, params);
+      return result.rows as DbRow[];
+    };
+    const result = await callback({
+      query: async <T = DbRow>(sql: string, params: unknown[] = []) =>
+        (await query(sql, params)) as T[],
+    });
+    await client.query('commit');
+    return result;
+  } catch (error) {
+    await client.query('rollback');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export async function closeDatabase(): Promise<void> {
   if (globalForDb.__clinicosPglite) {
     await (globalForDb.__clinicosPglite as any).close();

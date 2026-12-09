@@ -3,6 +3,7 @@ import { hasPermission } from '@/lib/permissions';
 import { withTenant } from '@/lib/db';
 import { getCashFlowReport, getDreReport, normalizeReportPeriod } from '@/lib/clinic/financeiro-etapa6';
 import { getAgingReport, getInadimplenciaReport, normalizeDataBase } from '@/lib/clinic/financeiro-etapa8';
+import { getReconciliation, listCharges } from '@/lib/clinic/payments';
 
 export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
@@ -181,6 +182,60 @@ async function exportInadimplencia(clinicId: string, userId: string, params: URL
   return csvResponse(`inadimplencia_${dataBase}.csv`, ['paciente', 'titulos', 'em_atraso', 'vencimento_mais_antigo', 'dias_em_atraso'], rows);
 }
 
+async function exportCharges(userId: string, clinicId: string, params: URLSearchParams) {
+  const charges = await listCharges(userId, clinicId, {
+    status: params.get('status') ?? undefined,
+    method: params.get('method') ?? undefined,
+    search: params.get('q') ?? undefined,
+  });
+  const rows: Array<Record<string, unknown>> = charges.map((c) => ({
+    id: c.id,
+    status: c.status,
+    meio: c.method === 'pix' ? 'Pix' : 'Cartão de crédito',
+    valor: c.amount,
+    taxa: c.fee_amount,
+    liquido: c.net_amount,
+    estornado: c.refunded_amount,
+    descricao: c.description ?? '',
+    paciente: c.patient_name ?? '',
+    titulo: c.transaction_description ?? '',
+    pago: c.paid_at ? c.paid_at.slice(0, 10) : '',
+    criado: c.created_at.slice(0, 10),
+  }));
+  return csvResponse(
+    `cobrancas_${new Date().toISOString().slice(0, 10)}.csv`,
+    ['id', 'status', 'meio', 'valor', 'taxa', 'liquido', 'estornado', 'descricao', 'paciente', 'titulo', 'pago', 'criado'],
+    rows,
+  );
+}
+
+async function exportReconciliation(userId: string, clinicId: string, params: URLSearchParams) {
+  const report = await getReconciliation(userId, clinicId, {
+    de: params.get('de') ?? undefined,
+    ate: params.get('ate') ?? undefined,
+  });
+  const rows: Array<Record<string, unknown>> = [
+    { secao: 'info', item: `Periodo ${report.from} a ${report.to}` },
+    { secao: 'total', item: 'Cobrancas pagas', quantidade: report.paidCount, valor: report.gross },
+    { secao: 'total', item: 'Liquido recebido', quantidade: '', valor: report.net },
+    { secao: 'total', item: 'Taxas registradas', quantidade: '', valor: report.fees },
+    { secao: 'total', item: 'Diferenca', quantidade: '', valor: report.feeDifference },
+    ...report.byMethod.map((l) => ({
+      secao: 'cobranca',
+      item: l.method === 'pix' ? 'Pix' : 'Cartao de credito',
+      quantidade: l.count,
+      valor: l.net,
+    })),
+    ...report.feeExpensesList.map((f) => ({
+      secao: 'taxa',
+      item: f.description,
+      valor: f.amount,
+      pago: f.paid_at ?? '',
+    })),
+  ];
+  return csvResponse(`conciliacao_${report.from}_${report.to}.csv`, ['secao', 'item', 'quantidade', 'valor'], rows);
+}
+
 export async function GET(request: Request) {
   const user = await requireClinicUser();
   const canExport = await hasPermission(user.id, user.activeClinicId, 'financeiro:export');
@@ -196,5 +251,7 @@ export async function GET(request: Request) {
   if (type === 'cashflow') return exportCashFlow(user.activeClinicId, user.id, params);
   if (type === 'aging') return exportAging(user.activeClinicId, user.id, params);
   if (type === 'inadimplencia') return exportInadimplencia(user.activeClinicId, user.id, params);
+  if (type === 'charges') return exportCharges(user.id, user.activeClinicId, params);
+  if (type === 'reconciliation') return exportReconciliation(user.id, user.activeClinicId, params);
   return exportTransactions(user.id, user.activeClinicId);
 }
