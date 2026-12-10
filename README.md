@@ -2,7 +2,7 @@
 
 SaaS multi-tenant para gestão integrada de clínicas médicas no Brasil.
 
-**Status atual: núcleo das 8 etapas do roadmap entregue, com evoluções incrementais publicadas até a Etapa 13 — Painel com indicadores avançados e alertas unificados.** Módulos em operação: Agenda, Consultas, Prontuários, Prescrições, Exames, Pacientes, Profissionais, Unidades, Usuários, Financeiro (completo, incluindo inadimplência/aging, gateway e Mercado Pago), Convênios (guias e glosas), Estoque (com inventário cíclico) e Chamador de senhas.
+**Status atual: núcleo das 8 etapas do roadmap entregue, com evoluções incrementais publicadas até a Etapa 14 — Financeiro com relatórios avançados (margem por profissional, despesas fixas recorrentes e notas de crédito).** Módulos em operação: Agenda, Consultas, Prontuários, Prescrições, Exames, Pacientes, Profissionais, Unidades, Usuários, Financeiro (completo, incluindo inadimplência/aging, recorrências, notas de crédito, gateway e Mercado Pago), Convênios (guias e glosas), Estoque (com inventário cíclico) e Chamador de senhas.
 
 Os dados de demonstração são fictícios e o ambiente exibe um aviso permanente de demonstração.
 
@@ -10,7 +10,7 @@ Os dados de demonstração são fictícios e o ambiente exibe um aviso permanent
 
 | Área | Estado |
 |---|---|
-| Banco de dados (46 migrations, 105 tabelas, RLS em todas as tabelas sensíveis) | `db:check` e `rls:check` passam |
+| Banco de dados (47 migrations, 107 tabelas, RLS em todas as tabelas sensíveis) | `db:check` e `rls:check` passam |
 | Autenticação própria (Argon2id + sessão httpOnly de 8h) | login/logout nos três ambientes |
 | Multi-tenancy com RLS ativa nas consultas de negócio | papel `clinicos_app` sem bypass |
 | Design system Tailwind com a identidade ClinicOS | navy `#093D69`, mint `#0FFCBE`, fundo `#E8F4FD` |
@@ -30,7 +30,7 @@ Requisitos: Node.js 20+.
 
 ```bash
 npm install
-npm run db:check        # aplica as 46 migrations e confere schema, políticas e seeds
+npm run db:check        # aplica as 47 migrations e confere schema, políticas e seeds
 npm run rls:check       # testa isolamento entre duas clínicas com o papel de runtime
 npm run typecheck        # TypeScript estrito
 npm run build            # build de produção
@@ -79,7 +79,7 @@ Nenhum dado real de paciente é utilizado. A clínica de demonstração é expli
 
 ```text
 clinicos/
-├── db/migrations/       # schema PostgreSQL versionado (46 migrations)
+├── db/migrations/       # schema PostgreSQL versionado (47 migrations)
 ├── db/dev-seed.sql      # dados fictícios de demonstração (nunca para produção)
 ├── docs/                # arquitetura e decisões
 ├── src/

@@ -171,7 +171,7 @@ Método: entregas pequenas, validação antes de avançar, sem remover funcional
 | Adoção da equipe | UI fiel ao padrão, estados vazios e onboarding |
 | Retenção de prontuário | Política de retenção + anonimização seletiva |
 
-## Registro das entregas incrementais (série de etapas 1–13)
+## Registro das entregas incrementais (série de etapas 1–14)
 
 Após as 8 etapas originais, a evolução passou a ser publicada em etapas incrementais, cada uma validada com `typecheck`, `db:check`, `rls:check` e `build` antes do deploy:
 
@@ -184,7 +184,8 @@ Após as 8 etapas originais, a evolução passou a ser publicada em etapas incre
 | 10 | Segurança: endurecimento de RBAC e permissões | ✅ publicada |
 | 11 | Mercado Pago (Pix e cartão) em sandbox | ✅ publicada |
 | 12 | Estoque — Fase 6: inventário cíclico com ajustes auditados (migration 046) | ✅ publicada |
-| 13 | Docs (README/roadmap) + Painel com indicadores avançados, comparativo mensal e alertas unificados | ✅ concluída |
+| 13 | Docs (README/roadmap) + Painel com indicadores avançados, comparativo mensal e alertas unificados | ✅ publicada |
+| 14 | Financeiro — relatórios avançados: margem por profissional, despesas fixas recorrentes (cron + sob demanda), notas de crédito numeradas e export com filtros (migration 047) | ✅ concluída |
 
 Também publicadas as fases do **Chamador** (filas e senhas, painéis públicos, unidades/especialidades, histórico, i18n e notificações — migrations 022–034) e as **Fases 1–5 do Estoque** (fundação, saldo por localização, lotes e recebimento — migrations 035–037).
 
@@ -193,11 +194,10 @@ Também publicadas as fases do **Chamador** (filas e senhas, painéis públicos,
 Prioridades seguintes do roadmap (nenhuma bloqueia a operação atual):
 
 1. **Convênios — recorrência/faturamento:** faturamento recorrente de convênios, renovações automáticas de contrato e histórico de faturas por operadora.
-2. **Financeiro — relatórios avançados:** margem por categoria/profissional, despesas fixas recorrentes e notas de crédito.
-3. **Chamador — relatórios e estatísticas:** tempo médio de espera por período, atendimentos/dia, taxa de no-show, chamadas por sala e exportação CSV.
-4. **Hardening (Etapa 7 original):** suíte de testes (unit, integração e E2E) e pentest.
-5. **Operacionais — Mercado Pago sandbox:** registrar a URL do webhook no dashboard do MP, executar o teste e2e de Pix/cartão e rotacionar o secret do webhook.
+2. **Chamador — relatórios e estatísticas:** tempo médio de espera por período, atendimentos/dia, taxa de no-show, chamadas por sala e exportação CSV.
+3. **Hardening (Etapa 7 original):** suíte de testes (unit, integração e E2E) e pentest.
+4. **Operacionais — Mercado Pago sandbox:** registrar a URL do webhook no dashboard do MP, executar o teste e2e de Pix/cartão e rotacionar o secret do webhook.
 
 ## Próximo passo
 
-**Etapa 13 — Docs + Painel indicadores** concluída. Próxima prioridade a escolher: **Convênios — recorrência/faturamento** ou **Financeiro — relatórios avançados**.
+**Etapa 14 — Financeiro relatórios avançados** concluída (margem por profissional, recorrências, notas de crédito e export com filtros). Próxima prioridade a escolher: **Convênios — recorrência/faturamento** ou **Chamador — relatórios e estatísticas**.

@@ -44,7 +44,7 @@ export interface TransactionItem {
   cancelled_by: string | null;
   cancelled_by_name: string | null;
   cancel_reason: string | null;
-  cancel_type: 'cancelamento' | 'estorno' | null;
+  cancel_type: 'cancelamento' | 'estorno' | 'nota_credito' | null;
   reversal_of_id: string | null;
   reversed_by_id: string | null;
   idempotency_key: string | null;
@@ -227,49 +227,63 @@ export async function getTransactionById(
   });
 }
 
+export interface TransactionWhere {
+  where: string;
+  params: unknown[];
+}
+
+/**
+ * Monta o WHERE de lançamentos a partir dos filtros da tela (tipos, datas,
+ * unidade, categoria, paciente, profissional e busca). Compartilhado entre a
+ * listagem paginada e a exportação CSV.
+ */
+export function buildTransactionWhere(clinicId: string, filters?: TransactionFilters): TransactionWhere {
+  const params: unknown[] = [clinicId];
+  const conditions: string[] = ['ft.clinic_id = $1'];
+
+  const type = (filters?.type ?? '').trim();
+  if (type === 'receita' || type === 'despesa') {
+    conditions.push(`ft.type = ${pushParam(params, type)}::transaction_type`);
+  }
+
+  const status = (filters?.status ?? '').trim();
+  if (['pendente', 'pago', 'atrasado', 'cancelado'].includes(status)) {
+    conditions.push(`ft.status = ${pushParam(params, status)}::transaction_status`);
+  }
+
+  const from = normalizeDate(filters?.from);
+  if (from) conditions.push(`ft.due_date >= ${pushParam(params, from)}::date`);
+
+  const to = normalizeDate(filters?.to);
+  if (to) conditions.push(`ft.due_date <= ${pushParam(params, to)}::date`);
+
+  const unitId = normalizeUuid(filters?.unitId);
+  if (unitId) conditions.push(`ft.unit_id = ${pushParam(params, unitId)}::uuid`);
+
+  const categoryId = normalizeUuid(filters?.categoryId);
+  if (categoryId) conditions.push(`ft.category_id = ${pushParam(params, categoryId)}::uuid`);
+
+  const patientId = normalizeUuid(filters?.patientId);
+  if (patientId) conditions.push(`ft.patient_id = ${pushParam(params, patientId)}::uuid`);
+
+  const professionalId = normalizeUuid(filters?.professionalId);
+  if (professionalId) conditions.push(`ft.professional_id = ${pushParam(params, professionalId)}::uuid`);
+
+  const q = (filters?.q ?? '').trim();
+  if (q) {
+    conditions.push(`(ft.description ilike ${pushParam(params, `%${q}%`)} or coalesce(ft.notes,'') ilike ${pushParam(params, `%${q}%`)})`);
+  }
+
+  return { where: `where ${conditions.join(' and ')}`, params };
+}
+
 export async function listTransactionsPage(
   userId: string,
   clinicId: string,
   filters?: TransactionFilters,
 ): Promise<TransactionListResult> {
   return withTenant({ userId, clinicId }, async (tx) => {
-    const params: unknown[] = [clinicId];
-    const conditions: string[] = ['ft.clinic_id = $1'];
-
-    const type = (filters?.type ?? '').trim();
-    if (type === 'receita' || type === 'despesa') {
-      conditions.push(`ft.type = ${pushParam(params, type)}::transaction_type`);
-    }
-
-    const status = (filters?.status ?? '').trim();
-    if (['pendente', 'pago', 'atrasado', 'cancelado'].includes(status)) {
-      conditions.push(`ft.status = ${pushParam(params, status)}::transaction_status`);
-    }
-
-    const from = normalizeDate(filters?.from);
-    if (from) conditions.push(`ft.due_date >= ${pushParam(params, from)}::date`);
-
-    const to = normalizeDate(filters?.to);
-    if (to) conditions.push(`ft.due_date <= ${pushParam(params, to)}::date`);
-
-    const unitId = normalizeUuid(filters?.unitId);
-    if (unitId) conditions.push(`ft.unit_id = ${pushParam(params, unitId)}::uuid`);
-
-    const categoryId = normalizeUuid(filters?.categoryId);
-    if (categoryId) conditions.push(`ft.category_id = ${pushParam(params, categoryId)}::uuid`);
-
-    const patientId = normalizeUuid(filters?.patientId);
-    if (patientId) conditions.push(`ft.patient_id = ${pushParam(params, patientId)}::uuid`);
-
-    const professionalId = normalizeUuid(filters?.professionalId);
-    if (professionalId) conditions.push(`ft.professional_id = ${pushParam(params, professionalId)}::uuid`);
-
-    const q = (filters?.q ?? '').trim();
-    if (q) {
-      conditions.push(`(ft.description ilike ${pushParam(params, `%${q}%`)} or coalesce(ft.notes,'') ilike ${pushParam(params, `%${q}%`)})`);
-    }
-
-    const where = `where ${conditions.join(' and ')}`;
+    const { where, params } = buildTransactionWhere(clinicId, filters);
     const pageSize = Math.min(100, Math.max(10, Math.floor(filters?.pageSize ?? 20)));
     const page = Math.max(1, Math.floor(filters?.page ?? 1));
     const offset = (page - 1) * pageSize;

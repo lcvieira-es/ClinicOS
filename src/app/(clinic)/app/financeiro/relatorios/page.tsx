@@ -3,6 +3,7 @@ import { requireModule } from '@/lib/clinic/module-guard';
 import { AccessRestricted } from '@/components/feedback/access-restricted';
 import { getDreReport, getCashFlowReport, normalizeReportPeriod, type DreLine } from '@/lib/clinic/financeiro-etapa6';
 import { getAgingReport, getInadimplenciaReport, normalizeDataBase } from '@/lib/clinic/financeiro-etapa8';
+import { getProfessionalMarginReport, listCreditNotes } from '@/lib/clinic/financeiro-etapa14';
 import { PageHeader } from '@/components/ui/page-header';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { ButtonLink } from '@/components/ui/button';
@@ -64,11 +65,13 @@ export default async function FinanceiroRelatoriosPage({ searchParams }: { searc
   const { from, to, basis } = normalizeReportPeriod({ de: sp.de, ate: sp.ate, base: sp.base });
   const dataBase = normalizeDataBase(sp.dataBase);
 
-  const [dre, flow, aging, inad] = await Promise.all([
+  const [dre, flow, aging, inad, margin, creditNotes] = await Promise.all([
     getDreReport(user.id, user.activeClinicId, { from, to, basis }),
     getCashFlowReport(user.id, user.activeClinicId, { from, to }),
     getAgingReport(user.id, user.activeClinicId, { dataBase }),
     getInadimplenciaReport(user.id, user.activeClinicId, { dataBase }),
+    getProfessionalMarginReport(user.id, user.activeClinicId, { from, to, basis }),
+    listCreditNotes(user.id, user.activeClinicId, { from, to }),
   ]);
 
   const revenueLines = dre.lines.filter((l) => l.type === 'receita');
@@ -84,7 +87,7 @@ export default async function FinanceiroRelatoriosPage({ searchParams }: { searc
       <PageHeader
         eyebrow="Gestão"
         title="Relatórios financeiros"
-        description="DRE por categoria, fluxo de caixa com projeção, inadimplência e aging de contas a receber."
+        description="DRE por categoria, margem por profissional, fluxo de caixa com projeção, inadimplência, aging e notas de crédito."
         actions={
           <div className="flex flex-wrap gap-2">
             <ButtonLink href="/app/financeiro" variant="outline" size="sm">
@@ -181,6 +184,55 @@ export default async function FinanceiroRelatoriosPage({ searchParams }: { searc
           <div className="border-t border-line px-4 py-3 text-xs text-ink-500">
             Período anterior ({dre.previous.from.split('-').reverse().join('/')} a {dre.previous.to.split('-').reverse().join('/')}): receitas {formatCurrency(dre.previous.revenue)} • despesas {formatCurrency(dre.previous.expense)} • resultado {formatCurrency(dre.previous.result)}
             {resultHint ? <span className="ml-1 font-semibold text-navy-900">({resultHint})</span> : null}
+          </div>
+        </CardBody>
+      </Card>
+
+      <Card className="mt-5">
+        <CardHeader
+          title="Margem por profissional"
+          description={`Receita − despesa vinculadas ao profissional • de ${from.split('-').reverse().join('/')} a ${to.split('-').reverse().join('/')} • base ${basis === 'caixa' ? 'caixa' : 'competência'}. Estornos e cancelamentos excluídos.`}
+          action={canExport ? <a className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink-700 hover:bg-sky-25" href={exportHref('professional')}><Download className="h-3.5 w-3.5" /> CSV</a> : null}
+        />
+        <CardBody className="p-0">
+          <TableShell>
+            <Table>
+              <thead>
+                <tr>
+                  <Th>Profissional</Th>
+                  <Th className="text-right">Lançamentos</Th>
+                  <Th className="text-right">Receita</Th>
+                  <Th className="text-right">Despesa</Th>
+                  <Th className="text-right">Resultado</Th>
+                  <Th className="text-right">Margem</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {margin.rows.length === 0 ? (
+                  <tr><Td colSpan={6} className="px-4 py-6 text-center text-sm text-ink-500">Sem lançamentos no período.</Td></tr>
+                ) : margin.rows.map((r) => (
+                  <tr key={r.professional_id ?? 'sem-profissional'}>
+                    <Td className="text-xs font-semibold text-navy-900">{r.professional_name}</Td>
+                    <Td className="text-right text-xs text-ink-700">{r.count}</Td>
+                    <Td className="text-right text-xs text-emerald-700">{formatCurrency(r.revenue)}</Td>
+                    <Td className="text-right text-xs text-red-700">{formatCurrency(r.expense)}</Td>
+                    <Td className={`text-right text-xs font-semibold ${r.result >= 0 ? 'text-emerald-700' : 'text-red-700'}`}>{formatCurrency(r.result)}</Td>
+                    <Td className="text-right text-xs font-semibold text-navy-900">{r.margin.toFixed(1).replace('.', ',')}%</Td>
+                  </tr>
+                ))}
+                <tr className="bg-slate-50/70">
+                  <Td className="text-xs font-bold text-navy-900">TOTAL</Td>
+                  <Td className="text-right text-xs font-bold">{margin.totals.count}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(margin.totals.revenue)}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(margin.totals.expense)}</Td>
+                  <Td className="text-right text-xs font-bold">{formatCurrency(margin.totals.result)}</Td>
+                  <Td className="text-right text-xs font-bold">{margin.totals.margin.toFixed(1).replace('.', ',')}%</Td>
+                </tr>
+              </tbody>
+            </Table>
+          </TableShell>
+          <div className="border-t border-line px-4 py-3 text-xs text-ink-500">
+            Sem profissional atribuído: receita {formatCurrency(margin.unattributed.revenue)} • despesa {formatCurrency(margin.unattributed.expense)} (lançamentos sem vínculo ficam em “Sem profissional”).
           </div>
         </CardBody>
       </Card>
@@ -376,6 +428,48 @@ export default async function FinanceiroRelatoriosPage({ searchParams }: { searc
               Exibindo os 20 maiores de {inad.patients.length} pacientes inadimplentes. Exporte o CSV para a lista completa.
             </div>
           ) : null}
+        </CardBody>
+      </Card>
+
+      <Card className="mt-5">
+        <CardHeader
+          title="Notas de crédito"
+          description={`${creditNotes.count} nota(s) emitida(s) entre ${from.split('-').reverse().join('/')} e ${to.split('-').reverse().join('/')} • total ${formatCurrency(creditNotes.total)}. Cada nota cancela o lançamento original com um lançamento compensatório.`}
+          action={canExport ? <a className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink-700 hover:bg-sky-25" href={exportHref('credit_notes')}><Download className="h-3.5 w-3.5" /> CSV</a> : null}
+        />
+        <CardBody className="p-0">
+          {creditNotes.items.length === 0 ? (
+            <div className="px-4 py-6 text-center text-sm text-ink-500">Nenhuma nota de crédito no período.</div>
+          ) : (
+            <TableShell>
+              <Table>
+                <thead>
+                  <tr>
+                    <Th>Nº</Th>
+                    <Th>Emitida em</Th>
+                    <Th>Lançamento original</Th>
+                    <Th className="hidden lg:table-cell">Paciente</Th>
+                    <Th className="hidden xl:table-cell">Profissional</Th>
+                    <Th className="text-right">Valor</Th>
+                    <Th className="hidden xl:table-cell">Motivo</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {creditNotes.items.map((n) => (
+                    <tr key={n.id}>
+                      <Td className="text-xs font-bold text-navy-900">Nº {n.note_number}</Td>
+                      <Td className="text-xs text-ink-700">{n.issued_at.slice(0, 10).split('-').reverse().join('/')}</Td>
+                      <Td className="text-xs text-ink-700">{n.transaction_description}</Td>
+                      <Td className="hidden lg:table-cell text-xs text-ink-600">{n.patient_name ?? '—'}</Td>
+                      <Td className="hidden xl:table-cell text-xs text-ink-600">{n.professional_name ?? '—'}</Td>
+                      <Td className="text-right text-xs font-semibold text-navy-900">{formatCurrency(Number(n.amount))}</Td>
+                      <Td className="hidden xl:table-cell text-[11px] text-ink-500">{n.reason}</Td>
+                    </tr>
+                  ))}
+                </tbody>
+              </Table>
+            </TableShell>
+          )}
         </CardBody>
       </Card>
     </div>

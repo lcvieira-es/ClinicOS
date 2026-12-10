@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Plus, Wallet, Pencil, RotateCcw, Ban } from 'lucide-react';
+import { Plus, Wallet, Pencil, RotateCcw, Ban, FileText } from 'lucide-react';
 import { requireModule } from '@/lib/clinic/module-guard';
 import { AccessRestricted } from '@/components/feedback/access-restricted';
 import { listTransactionsPage, getFinancialSummary, listFinancialCategories, canCancelTransaction, canEditTransaction, canReverseTransaction, canSettleTransaction } from '@/lib/clinic/financeiro';
@@ -7,6 +7,7 @@ import { listPatientOptions } from '@/lib/clinic/patients';
 import { listProfessionals } from '@/lib/clinic/professionals';
 import { listUnits } from '@/lib/clinic/units';
 import { settleTransactionAction, cancelTransactionAction, reverseTransactionAction } from '@/lib/clinic/actions/financeiro';
+import { issueCreditNoteAction } from '@/lib/clinic/actions/financeiro-etapa14';
 import { getAgingSummary, listCashSessions, listSuppliers } from '@/lib/clinic/financeiro-etapa2';
 import { createSupplierAction, createInstallmentsAction, openCashSessionAction, closeCashSessionAction, addCashMovementAction } from '@/lib/clinic/actions/financeiro-etapa2';
 import { listBankAccounts, listBankTransactions } from '@/lib/clinic/financeiro-banco';
@@ -80,6 +81,17 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
   const { items: transactions, total, pageSize } = txResult;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
+  // Exporta com os mesmos filtros aplicados na tela.
+  const exportQs = new URLSearchParams();
+  for (const [key, value] of Object.entries({
+    de: sp.de, ate: sp.ate, tipo: sp.tipo, status: sp.status, unidade: sp.unidade,
+    categoria: sp.categoria, paciente: sp.paciente, profissional: sp.profissional, q: sp.q,
+  })) {
+    if (value) exportQs.set(key, value);
+  }
+  const exportQueryString = exportQs.toString();
+  const exportHref = `/api/financeiro/export?type=transactions${exportQueryString ? `&${exportQueryString}` : ''}`;
+
   const [payoutRules, payoutItems] = await Promise.all([
     listPayoutRules(user.id, user.activeClinicId),
     listPayoutItems(user.id, user.activeClinicId, payouts.map((p) => p.id)),
@@ -103,8 +115,11 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
             <ButtonLink href="/app/financeiro/cobrancas" variant="outline" size="md">
               Cobranças
             </ButtonLink>
+            <ButtonLink href="/app/financeiro/recorrencias" variant="outline" size="md">
+              Recorrências
+            </ButtonLink>
             {canExport ? (
-              <a className="inline-flex items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25" href="/api/financeiro/export?type=transactions">Exportar (CSV)</a>
+              <a className="inline-flex items-center rounded-xl border border-line bg-white px-4 py-2 text-sm font-semibold text-ink-700 hover:bg-sky-25" href={exportHref}>Exportar (CSV)</a>
             ) : null}
             {canCreate ? (
               <ButtonLink href="/app/financeiro/novo" size="md">
@@ -225,6 +240,7 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
                         <div className="space-y-1">
                           <StatusBadge status={transaction.status} />
                           {transaction.cancel_type === 'estorno' ? <div className="text-[10px] font-semibold text-danger">Estornado</div> : null}
+                          {transaction.cancel_type === 'nota_credito' ? <div className="text-[10px] font-semibold text-danger">Nota de crédito</div> : null}
                         </div>
                       </Td>
                       <Td className="text-right font-semibold text-navy-900">{formatCurrency(transaction.amount)}</Td>
@@ -263,6 +279,18 @@ export default async function FinanceiroPage({ searchParams }: { searchParams: P
                                     <textarea name="reason" required minLength={3} className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" rows={2} />
                                   </label>
                                   <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-red-600 px-2 py-1 text-[10px] font-semibold text-white hover:bg-red-700"><RotateCcw className="h-3 w-3" /> Confirmar estorno</button>
+                                </form>
+                              </details>
+                            ) : null}
+                            {canReverseTransaction(transaction) && !transaction.reversal_of_id ? (
+                              <details className="text-left">
+                                <summary className="cursor-pointer list-none rounded-lg border border-sky-200 px-2 py-1 text-[10px] font-semibold text-sky-700 hover:bg-sky-50">Nota de crédito</summary>
+                                <form action={issueCreditNoteAction} className="mt-2 w-56 space-y-2 rounded-xl border border-line bg-white p-2 shadow-sm">
+                                  <input type="hidden" name="transactionId" value={transaction.id} />
+                                  <label className="block text-[10px] font-semibold text-ink-600">Justificativa *
+                                    <textarea name="reason" required minLength={3} className="mt-1 w-full rounded-lg border border-line px-2 py-1 text-xs" rows={2} />
+                                  </label>
+                                  <button type="submit" className="inline-flex items-center gap-1 rounded-lg bg-navy-900 px-2 py-1 text-[10px] font-semibold text-white hover:bg-navy-800"><FileText className="h-3 w-3" /> Emitir nota de crédito</button>
                                 </form>
                               </details>
                             ) : null}

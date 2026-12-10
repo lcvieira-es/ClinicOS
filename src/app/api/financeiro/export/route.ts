@@ -1,8 +1,10 @@
 import { requireClinicUser } from '@/lib/auth/guards';
 import { hasPermission } from '@/lib/permissions';
 import { withTenant } from '@/lib/db';
+import { buildTransactionWhere, type TransactionFilters } from '@/lib/clinic/financeiro';
 import { getCashFlowReport, getDreReport, normalizeReportPeriod } from '@/lib/clinic/financeiro-etapa6';
 import { getAgingReport, getInadimplenciaReport, normalizeDataBase } from '@/lib/clinic/financeiro-etapa8';
+import { getProfessionalMarginReport, listCreditNotes } from '@/lib/clinic/financeiro-etapa14';
 import { getReconciliation, listCharges } from '@/lib/clinic/payments';
 
 export const dynamic = 'force-dynamic';
@@ -32,7 +34,22 @@ function csvResponse(filename: string, headers: string[], rows: Array<Record<str
   });
 }
 
-async function exportTransactions(userId: string, clinicId: string) {
+function filtersFromParams(params: URLSearchParams): TransactionFilters {
+  return {
+    type: params.get('tipo') ?? undefined,
+    status: params.get('status') ?? undefined,
+    from: params.get('de') ?? undefined,
+    to: params.get('ate') ?? undefined,
+    unitId: params.get('unidade') ?? undefined,
+    categoryId: params.get('categoria') ?? undefined,
+    patientId: params.get('paciente') ?? undefined,
+    professionalId: params.get('profissional') ?? undefined,
+    q: params.get('q') ?? undefined,
+  };
+}
+
+async function exportTransactions(userId: string, clinicId: string, params: URLSearchParams) {
+  const { where, params: whereParams } = buildTransactionWhere(clinicId, filtersFromParams(params));
   const rows = await withTenant({ userId, clinicId }, async (tx) => {
     return tx.query<Record<string, unknown>>(
       `select to_char(ft.due_date, 'DD/MM/YYYY') as vencimento,
@@ -56,10 +73,10 @@ async function exportTransactions(userId: string, clinicId: string) {
          left join patients p on p.id = ft.patient_id
          left join professionals pr on pr.id = ft.professional_id
          left join clinic_units u on u.id = ft.unit_id and u.clinic_id = ft.clinic_id
-        where ft.clinic_id = $1
+        ${where}
         order by ft.due_date desc, ft.created_at desc
         limit 5000`,
-      [clinicId],
+      whereParams,
     );
   });
 
@@ -68,6 +85,58 @@ async function exportTransactions(userId: string, clinicId: string) {
     ['vencimento','competencia','pagamento','tipo','status','descricao','valor','categoria','paciente','profissional','unidade','forma_pagamento','origem','tipo_cancelamento','motivo_cancelamento','observacoes'],
     rows,
   );
+}
+
+async function exportProfessionalMargin(clinicId: string, userId: string, params: URLSearchParams) {
+  const { from, to, basis } = normalizeReportPeriod({
+    de: params.get('de') ?? undefined,
+    ate: params.get('ate') ?? undefined,
+    base: params.get('base') ?? undefined,
+  });
+  const report = await getProfessionalMarginReport(userId, clinicId, { from, to, basis });
+  const money = (n: number) => n.toFixed(2);
+
+  const row = (r: { professional_name: string; count: number; revenue: number; expense: number; result: number; margin: number }) => ({
+    profissional: r.professional_name,
+    lancamentos: r.count,
+    receita: money(r.revenue),
+    despesa: money(r.expense),
+    resultado: money(r.result),
+    margem_pct: r.margin.toFixed(1).replace('.', ','),
+  });
+
+  const rows: Array<Record<string, unknown>> = [
+    { profissional: `Período ${from} a ${to} · base ${basis}`, lancamentos: '', receita: '', despesa: '', resultado: '', margem_pct: '' },
+    ...report.rows.map(row),
+    row({ professional_name: 'TOTAL', ...report.totals }),
+    { profissional: 'Sem profissional (não atribuído)', lancamentos: '', receita: money(report.unattributed.revenue), despesa: money(report.unattributed.expense), resultado: '', margem_pct: '' },
+  ];
+
+  return csvResponse(`margem-profissional-${from}_${to}.csv`, ['profissional','lancamentos','receita','despesa','resultado','margem_pct'], rows);
+}
+
+async function exportCreditNotes(clinicId: string, userId: string, params: URLSearchParams) {
+  const { from, to } = normalizeReportPeriod({
+    de: params.get('de') ?? undefined,
+    ate: params.get('ate') ?? undefined,
+  });
+  const report = await listCreditNotes(userId, clinicId, { from, to });
+  const money = (n: number) => n.toFixed(2);
+
+  const rows: Array<Record<string, unknown>> = [
+    { numero: '', emitida_em: '', descricao: `Período ${from} a ${to} · ${report.count} nota(s) · total R$ ${money(report.total)}`, valor: '', motivo: '', paciente: '', profissional: '' },
+    ...report.items.map((n) => ({
+      numero: n.note_number,
+      emitida_em: n.issued_at.slice(0, 10).split('-').reverse().join('/'),
+      descricao: n.transaction_description,
+      valor: money(Number(n.amount)),
+      motivo: n.reason,
+      paciente: n.patient_name ?? '',
+      profissional: n.professional_name ?? '',
+    })),
+  ];
+
+  return csvResponse(`notas-credito-${from}_${to}.csv`, ['numero','emitida_em','descricao','valor','motivo','paciente','profissional'], rows);
 }
 
 async function exportDre(clinicId: string, userId: string, params: URLSearchParams) {
@@ -253,5 +322,7 @@ export async function GET(request: Request) {
   if (type === 'inadimplencia') return exportInadimplencia(user.activeClinicId, user.id, params);
   if (type === 'charges') return exportCharges(user.id, user.activeClinicId, params);
   if (type === 'reconciliation') return exportReconciliation(user.id, user.activeClinicId, params);
-  return exportTransactions(user.id, user.activeClinicId);
+  if (type === 'professional') return exportProfessionalMargin(user.activeClinicId, user.id, params);
+  if (type === 'credit_notes') return exportCreditNotes(user.activeClinicId, user.id, params);
+  return exportTransactions(user.id, user.activeClinicId, params);
 }
