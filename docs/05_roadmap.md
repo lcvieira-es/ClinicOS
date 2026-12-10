@@ -65,7 +65,7 @@ Método: entregas pequenas, validação antes de avançar, sem remover funcional
 - Filtros, paginação e estados vazios funcionando. ✅
 - Conta criada pelo wizard autentica e enxerga apenas o próprio tenant. ✅
 
-## Etapa 3 — Núcleo operacional da clínica
+## Etapa 3 — Núcleo operacional da clínica ✅
 
 **Escopo**
 
@@ -85,7 +85,7 @@ Método: entregas pequenas, validação antes de avançar, sem remover funcional
 - Convite expira e não pode ser reutilizado.
 - Limites de plano aplicados.
 
-## Etapa 4 — Documentação clínica
+## Etapa 4 — Documentação clínica ✅
 
 **Escopo**
 
@@ -104,7 +104,7 @@ Método: entregas pequenas, validação antes de avançar, sem remover funcional
 - Recepção não acessa conteúdo clínico.
 - IA não assina nem finaliza documentos.
 
-## Etapa 5 — Gestão financeira e suprimentos
+## Etapa 5 — Gestão financeira e suprimentos ✅
 
 **Escopo**
 
@@ -120,7 +120,7 @@ Método: entregas pequenas, validação antes de avançar, sem remover funcional
 - Estoque abaixo do mínimo aparece no painel.
 - Financeiro não acessa prontuário.
 
-## Etapa 6 — Relacionamento, IA e portal
+## Etapa 6 — Relacionamento, IA e portal ✅
 
 **Escopo**
 
@@ -138,7 +138,9 @@ Método: entregas pequenas, validação antes de avançar, sem remover funcional
 - Portal exibe apenas resultados liberados.
 - Upgrade reflete imediatamente nos menus.
 
-## Etapa 7 — Hardening e lançamento
+## Etapa 7 — Hardening e lançamento (parcial)
+
+**Entregue** — health check `/api/health`, documentação LGPD (`06_lgpd.md`), runbook de operação (`07_operacao.md`) e checklist de produção (`08_checklist_producao.md`), com validação de typecheck, build, `db:check` e `rls:check`.
 
 **Escopo**
 
@@ -169,8 +171,33 @@ Método: entregas pequenas, validação antes de avançar, sem remover funcional
 | Adoção da equipe | UI fiel ao padrão, estados vazios e onboarding |
 | Retenção de prontuário | Política de retenção + anonimização seletiva |
 
+## Registro das entregas incrementais (série de etapas 1–13)
+
+Após as 8 etapas originais, a evolução passou a ser publicada em etapas incrementais, cada uma validada com `typecheck`, `db:check`, `rls:check` e `build` antes do deploy:
+
+| Etapa | Entrega | Situação |
+|---|---|---|
+| 1–6 | Financeiro: fundação de lançamentos, categorias, banco/conciliação, repasses e relatórios (migrations 038–043) | ✅ publicada |
+| 7 | Convênios: guias de atendimento e glosas com transições e sumário (migration 044) | ✅ publicada |
+| 8 | Inadimplência e aging de contas a receber | ✅ publicada |
+| 9 | Gateway de pagamento: adapter, idempotência e webhook assinado (migration 045) | ✅ publicada |
+| 10 | Segurança: endurecimento de RBAC e permissões | ✅ publicada |
+| 11 | Mercado Pago (Pix e cartão) em sandbox | ✅ publicada |
+| 12 | Estoque — Fase 6: inventário cíclico com ajustes auditados (migration 046) | ✅ publicada |
+| 13 | Docs (README/roadmap) + Painel com indicadores avançados, comparativo mensal e alertas unificados | ✅ concluída |
+
+Também publicadas as fases do **Chamador** (filas e senhas, painéis públicos, unidades/especialidades, histórico, i18n e notificações — migrations 022–034) e as **Fases 1–5 do Estoque** (fundação, saldo por localização, lotes e recebimento — migrations 035–037).
+
+## Fases restantes
+
+Prioridades seguintes do roadmap (nenhuma bloqueia a operação atual):
+
+1. **Convênios — recorrência/faturamento:** faturamento recorrente de convênios, renovações automáticas de contrato e histórico de faturas por operadora.
+2. **Financeiro — relatórios avançados:** margem por categoria/profissional, despesas fixas recorrentes e notas de crédito.
+3. **Chamador — relatórios e estatísticas:** tempo médio de espera por período, atendimentos/dia, taxa de no-show, chamadas por sala e exportação CSV.
+4. **Hardening (Etapa 7 original):** suíte de testes (unit, integração e E2E) e pentest.
+5. **Operacionais — Mercado Pago sandbox:** registrar a URL do webhook no dashboard do MP, executar o teste e2e de Pix/cartão e rotacionar o secret do webhook.
+
 ## Próximo passo
 
-**Etapa 7 — Hardening e lançamento** implementada (health check `/api/health`,
-documentação LGPD, runbook de operação, checklist de produção), com validação de
-typecheck, build, db:check e rls:check. Projeto concluído nas 8 etapas.
+**Etapa 13 — Docs + Painel indicadores** concluída. Próxima prioridade a escolher: **Convênios — recorrência/faturamento** ou **Financeiro — relatórios avançados**.

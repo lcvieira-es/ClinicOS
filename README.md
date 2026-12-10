@@ -1,9 +1,8 @@
 # ClinicOS
-<<<<<<< HEAD
 
 SaaS multi-tenant para gestão integrada de clínicas médicas no Brasil.
 
-**Status atual: Etapa 2 — administração da plataforma (clínicas com wizard de provisionamento, planos, módulos, assinaturas, pagamentos, relatórios com CSV e configurações), sobre a fundação da Etapa 1 (design system, autenticação e os três ambientes: Clínica, Plataforma e Portal do Paciente).**
+**Status atual: núcleo das 8 etapas do roadmap entregue, com evoluções incrementais publicadas até a Etapa 13 — Painel com indicadores avançados e alertas unificados.** Módulos em operação: Agenda, Consultas, Prontuários, Prescrições, Exames, Pacientes, Profissionais, Unidades, Usuários, Financeiro (completo, incluindo inadimplência/aging, gateway e Mercado Pago), Convênios (guias e glosas), Estoque (com inventário cíclico) e Chamador de senhas.
 
 Os dados de demonstração são fictícios e o ambiente exibe um aviso permanente de demonstração.
 
@@ -11,15 +10,19 @@ Os dados de demonstração são fictícios e o ambiente exibe um aviso permanent
 
 | Área | Estado |
 |---|---|
-| Banco de dados (12 migrations, 52 tabelas, RLS em todas as tabelas sensíveis) | `db:check` e `rls:check` passam |
+| Banco de dados (46 migrations, 105 tabelas, RLS em todas as tabelas sensíveis) | `db:check` e `rls:check` passam |
 | Autenticação própria (Argon2id + sessão httpOnly de 8h) | login/logout nos três ambientes |
 | Multi-tenancy com RLS ativa nas consultas de negócio | papel `clinicos_app` sem bypass |
 | Design system Tailwind com a identidade ClinicOS | navy `#093D69`, mint `#0FFCBE`, fundo `#E8F4FD` |
-| Ambiente da clínica (`/app`) | painel com métricas reais, agenda do dia, exames pendentes e financeiro gated por permissão |
+| Ambiente da clínica (`/app`) | painel com indicadores, alertas unificados, agenda, exames, pacientes, prontuários, prescrições, financeiro, convênios (guias/glosas), estoque com inventário cíclico e chamador de senhas — tudo gated por permissão |
 | Ambiente da plataforma (`/admin`) | dashboard agregado de clínicas, planos e MRR (sem dados clínicos) |
-| Portal do paciente (`/portal`) | consultas, resultados e documentos do próprio paciente |
+| Portal do paciente (`/portal`) | consultas, resultados, documentos e verificação pública de documentos assinados |
+| Financeiro | contas, baixa, conciliação, categorias, DRE, fluxo de caixa com projeção, comissões/repasses, inadimplência/aging, gateway de pagamento e Mercado Pago (Pix/cartão) via adapter com webhook assinado |
+| Convênios | operadoras, planos, contratos, coberturas, guias, autorizações, glosas com transições e sumário |
+| Estoque | itens, entradas/saídas, lotes, validade, saldo por localização e inventário cíclico com ajustes auditados |
+| Chamador | filas e senhas, chamada/rechamada, painéis públicos, histórico, i18n e notificações |
 | Controle de módulos pelo plano e permissões por perfil | menu e rotas verificados no servidor |
-| Módulos sem telas implementadas | telas de "estrutura pronta" com acesso restrito aplicado |
+| Módulos sem tela própria | "Relatórios" da clínica permanece como estrutura pronta |
 
 ## Validação executável
 
@@ -27,7 +30,7 @@ Requisitos: Node.js 20+.
 
 ```bash
 npm install
-npm run db:check        # aplica as 12 migrations e confere schema, políticas e seeds
+npm run db:check        # aplica as 46 migrations e confere schema, políticas e seeds
 npm run rls:check       # testa isolamento entre duas clínicas com o papel de runtime
 npm run typecheck        # TypeScript estrito
 npm run build            # build de produção
@@ -67,12 +70,16 @@ Nenhum dado real de paciente é utilizado. A clínica de demonstração é expli
 3. [`docs/03_seguranca_permissoes_lgpd.md`](docs/03_seguranca_permissoes_lgpd.md) — RBAC, RLS, LGPD e documentos médicos.
 4. [`docs/04_modulos_planos.md`](docs/04_modulos_planos.md) — catálogo, planos, entitlements e navegação.
 5. [`docs/05_roadmap.md`](docs/05_roadmap.md) — etapas, critérios de aceite e próximos passos.
+6. [`docs/06_lgpd.md`](docs/06_lgpd.md) — política de privacidade e tratamento de dados.
+7. [`docs/07_operacao.md`](docs/07_operacao.md) — runbook de operação e suporte.
+8. [`docs/08_checklist_producao.md`](docs/08_checklist_producao.md) — checklist de produção.
+9. [`docs/deploy-vercel.md`](docs/deploy-vercel.md) — deploy no Vercel.
 
 ## Estrutura do repositório
 
 ```text
 clinicos/
-├── db/migrations/       # schema PostgreSQL versionado (12 migrations)
+├── db/migrations/       # schema PostgreSQL versionado (46 migrations)
 ├── db/dev-seed.sql      # dados fictícios de demonstração (nunca para produção)
 ├── docs/                # arquitetura e decisões
 ├── src/
@@ -90,10 +97,7 @@ Veja [`.env.example`](.env.example). Em produção é obrigatório `DATABASE_URL
 
 ## Decisões que aguardam validação
 
-- Gateway de pagamento: Stripe + Asaas (Pix/boleto).
+- Gateway de pagamento: Mercado Pago (Pix e cartão) integrado em sandbox via adapter próprio (`PAYMENTS_PROVIDER`); novos provedores entram pelo mesmo ponto de extensão.
 - WhatsApp: Meta Cloud API com modo manual de fallback.
 - IA: provedor agnóstico, sempre no backend, sem diagnóstico/prescrição autônoma e com revisão humana.
 - Assinatura de documentos médicos: certificados A1/A3 ou ICP-Brasil — a definir com o responsável técnico.
-=======
-Sistema de gestão de clínicas e hospitais
->>>>>>> 0f9e0ef816df10cc7ee202b7742f37e05089a4d7

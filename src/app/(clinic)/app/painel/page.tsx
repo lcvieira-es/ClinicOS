@@ -12,6 +12,11 @@ import {
   ArrowRight,
   Plus,
   TriangleExclamationPoint,
+  Package,
+  ShieldCheck,
+  BellRing,
+  ListOrdered,
+  Hourglass,
 } from 'lucide-react';
 import { requireClinicUser } from '@/lib/auth/guards';
 import { loadClinicContext } from '@/lib/tenant/context';
@@ -21,6 +26,15 @@ import {
   getPendingExams,
   getTodayAgenda,
 } from '@/lib/clinic/queries';
+import { getAgingReport } from '@/lib/clinic/financeiro-etapa8';
+import { getGlosaSummary } from '@/lib/clinic/convenios-glosas';
+import { getDashboard as getConveniosDashboard } from '@/lib/clinic/convenios-data';
+import { getDashboard as getChamadorDashboard } from '@/lib/clinic/chamador';
+import {
+  getChamadorWaitStats,
+  getLowStockItems,
+  getPreviousMonthSummary,
+} from '@/lib/clinic/painel-indicadores';
 import { PageHeader } from '@/components/ui/page-header';
 import { Alert } from '@/components/ui/alert';
 import { StatCard } from '@/components/ui/stat-card';
@@ -35,6 +49,8 @@ import {
   formatDate,
   formatPercent,
   formatTime,
+  isoDateOf,
+  pluralize,
   todayLabel,
 } from '@/lib/format';
 
@@ -55,12 +71,37 @@ export default async function ClinicDashboardPage() {
   const canExams = modules.has('exames') && permissions.has('exames:view');
   const canPatients = modules.has('pacientes') && permissions.has('pacientes:view');
   const canAgenda = modules.has('agenda') && permissions.has('agenda:view');
+  const canStock = modules.has('estoque') && permissions.has('estoque:view');
+  const canConvenios = modules.has('convenios') && permissions.has('convenios:view');
+  const canChamador =
+    modules.has('clinic_chamador') && permissions.has('clinic_chamador:view');
   const isDemo = user.activeClinicName.toLowerCase().includes('demonstra');
+  const ctx = { userId: user.id, clinicId: user.activeClinicId };
 
-  const [metrics, agenda, pendingExams] = await Promise.all([
+  const [
+    metrics,
+    agenda,
+    pendingExams,
+    aging,
+    prevMonth,
+    lowStock,
+    glosaSummary,
+    convenios,
+    chamador,
+    chamadorWait,
+  ] = await Promise.all([
     getClinicDashboardMetrics(user.id, user.activeClinicId, canFinance),
     canAgenda ? getTodayAgenda(user.id, user.activeClinicId) : Promise.resolve([]),
     canExams ? getPendingExams(user.id, user.activeClinicId) : Promise.resolve([]),
+    canFinance
+      ? getAgingReport(user.id, user.activeClinicId, { dataBase: isoDateOf(new Date()) })
+      : Promise.resolve(null),
+    canFinance ? getPreviousMonthSummary(user.id, user.activeClinicId) : Promise.resolve(null),
+    canStock ? getLowStockItems(user.id, user.activeClinicId) : Promise.resolve(null),
+    canConvenios ? getGlosaSummary(ctx) : Promise.resolve(null),
+    canConvenios ? getConveniosDashboard(ctx) : Promise.resolve(null),
+    canChamador ? getChamadorDashboard(ctx) : Promise.resolve(null),
+    canChamador ? getChamadorWaitStats(user.id, user.activeClinicId) : Promise.resolve(null),
   ]);
 
   const balance = metrics.revenueMonth - metrics.expenseMonth;
@@ -68,6 +109,72 @@ export default async function ClinicDashboardPage() {
     metrics.todayTotal > 0
       ? Math.round((metrics.completed / metrics.todayTotal) * 100)
       : 0;
+
+  // Comparativo vs. mês anterior (gated por financeiro:view).
+  const revenueTrend =
+    prevMonth && prevMonth.revenue > 0 ? trendOf(metrics.revenueMonth, prevMonth.revenue) : undefined;
+  const balanceTrend =
+    prevMonth && prevMonth.balance !== 0 ? trendOf(balance, prevMonth.balance) : undefined;
+
+  const glosasOpen = glosaSummary ? glosaSummary.openCount + glosaSummary.contestedCount : 0;
+  const contractsExpiring = convenios ? Number(convenios.contractsExpiring) : 0;
+  const avgWait = chamadorWait?.avgWaitMinutes ?? null;
+  const longestWait = chamadorWait?.longestWaitMinutes ?? null;
+
+  // Alertas unificados: só itens acionáveis, com link direto para a rotina.
+  const alerts: PainelAlert[] = [];
+  if (canStock && lowStock && lowStock.count > 0) {
+    const names = lowStock.items.map((item) => item.name).join(', ');
+    alerts.push({
+      key: 'estoque',
+      icon: Package,
+      variant: 'danger',
+      title: `${lowStock.count} ${pluralize(lowStock.count, 'item', 'itens')} abaixo do mínimo`,
+      description: `${names}${lowStock.count > lowStock.items.length ? '…' : ''}`,
+      href: '/app/estoque',
+    });
+  }
+  if (canFinance && aging && aging.overdueCount > 0) {
+    alerts.push({
+      key: 'inadimplencia',
+      icon: Wallet,
+      variant: 'danger',
+      title: `${aging.overdueCount} ${pluralize(
+        aging.overdueCount,
+        'título vencido',
+        'títulos vencidos',
+      )} · ${formatCurrency(aging.totalOverdue)}`,
+      description: 'Inadimplência em contas a receber — detalhamento no relatório financeiro.',
+      href: '/app/financeiro/relatorios',
+    });
+  }
+  if (canConvenios && glosaSummary && glosasOpen > 0) {
+    alerts.push({
+      key: 'glosas',
+      icon: ShieldCheck,
+      variant: glosaSummary.overdueCount > 0 ? 'danger' : 'warning',
+      title: `${glosasOpen} ${pluralize(glosasOpen, 'glosa em aberto', 'glosas em aberto')} · ${formatCurrency(glosaSummary.amountOpen)}`,
+      description:
+        glosaSummary.overdueCount > 0
+          ? `${glosaSummary.overdueCount} com prazo de contestação vencido.`
+          : 'Aguardando contestação ou resposta da operadora.',
+      href: '/app/convenios/glosas',
+    });
+  }
+  if (canConvenios && contractsExpiring > 0) {
+    alerts.push({
+      key: 'renovacoes',
+      icon: CalendarDays,
+      variant: 'warning',
+      title: `${contractsExpiring} ${pluralize(
+        contractsExpiring,
+        'contrato vencendo',
+        'contratos vencendo',
+      )} em até 30 dias`,
+      description: 'Renovações de convênio próximas do vencimento.',
+      href: '/app/convenios/contratos',
+    });
+  }
 
   return (
     <div className="animate-fade">
@@ -143,40 +250,138 @@ export default async function ClinicDashboardPage() {
       </div>
 
       {canFinance ? (
+        <>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <StatCard
+              label="Receitas do mês"
+              value={formatCurrency(metrics.revenueMonth)}
+              hint={revenueTrend ? 'vs. mês anterior' : 'Recebidas'}
+              trend={revenueTrend}
+              icon={TrendingUp}
+              tone="success"
+            />
+            <StatCard
+              label="Despesas do mês"
+              value={formatCurrency(metrics.expenseMonth)}
+              hint={
+                prevMonth
+                  ? `Mês anterior: ${formatCurrency(prevMonth.expense)}`
+                  : 'Pagas'
+              }
+              icon={TrendingDown}
+              tone="danger"
+            />
+            <StatCard
+              label="Saldo do mês"
+              value={
+                <span className={balance >= 0 ? 'text-success' : 'text-danger'}>
+                  {formatCurrency(balance)}
+                </span>
+              }
+              hint={balanceTrend ? 'vs. mês anterior' : 'Receitas − despesas'}
+              trend={balanceTrend}
+              icon={Wallet}
+              tone={balance >= 0 ? 'mint' : 'danger'}
+            />
+            <StatCard
+              label="A receber"
+              value={formatCurrency(metrics.receivableOpen)}
+              hint={`${formatCurrency(metrics.payableOpen)} a pagar`}
+              icon={Clock}
+              tone="warning"
+            />
+          </div>
+          {prevMonth ? (
+            <p className="mt-2 text-[11px] font-medium text-ink-400">
+              Comparativo com o mês anterior: receitas {formatCurrency(prevMonth.revenue)} ·
+              despesas {formatCurrency(prevMonth.expense)} · saldo{' '}
+              {formatCurrency(prevMonth.balance)}.
+            </p>
+          ) : null}
+        </>
+      ) : null}
+
+      {canChamador && chamador ? (
         <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
-            label="Receitas do mês"
-            value={formatCurrency(metrics.revenueMonth)}
-            hint="Recebidas"
-            icon={TrendingUp}
-            tone="success"
+            label="Senhas na fila"
+            value={chamador.waiting}
+            hint={`${chamador.called} em chamada`}
+            icon={BellRing}
+            tone={Number(chamador.waiting) > 0 ? 'warning' : 'mint'}
           />
           <StatCard
-            label="Despesas do mês"
-            value={formatCurrency(metrics.expenseMonth)}
-            hint="Pagas"
-            icon={TrendingDown}
-            tone="danger"
+            label="Em atendimento"
+            value={chamador.inService}
+            hint={`${chamador.completed} concluídas hoje`}
+            icon={Users}
+            tone="navy"
           />
           <StatCard
-            label="Saldo do mês"
-            value={
-              <span className={balance >= 0 ? 'text-success' : 'text-danger'}>
-                {formatCurrency(balance)}
-              </span>
+            label="Senhas hoje"
+            value={chamador.ticketsToday}
+            hint={`${chamador.panelsOnline}/${chamador.panels} painéis online`}
+            icon={ListOrdered}
+            tone="mint"
+          />
+          <StatCard
+            label="Espera média"
+            value={avgWait !== null ? `${avgWait} min` : '—'}
+            hint={
+              longestWait !== null
+                ? `Maior espera: ${longestWait} min`
+                : 'Nenhuma senha aguardando'
             }
-            hint="Receitas − despesas"
-            icon={Wallet}
-            tone={balance >= 0 ? 'mint' : 'danger'}
-          />
-          <StatCard
-            label="A receber"
-            value={formatCurrency(metrics.receivableOpen)}
-            hint={`${formatCurrency(metrics.payableOpen)} a pagar`}
-            icon={Clock}
-            tone="warning"
+            icon={Hourglass}
+            tone={avgWait !== null && avgWait >= 15 ? 'warning' : 'success'}
           />
         </div>
+      ) : null}
+
+      {alerts.length > 0 ? (
+        <Card className="mt-6">
+          <CardHeader
+            title="Alertas"
+            description="Itens que exigem atenção de imediato"
+            action={
+              <Badge tone="danger">
+                {alerts.length} {pluralize(alerts.length, 'ativo', 'ativos')}
+              </Badge>
+            }
+          />
+          <CardBody className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-4">
+            {alerts.map((alert) => (
+              <Link
+                key={alert.key}
+                href={alert.href}
+                className={`group flex items-start gap-3 rounded-xl border p-3 transition hover:-translate-y-0.5 hover:shadow-pop ${
+                  alert.variant === 'danger'
+                    ? 'border-red-200/60 bg-danger-soft/30'
+                    : 'border-amber-200/70 bg-warning-soft/35'
+                }`}
+              >
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${
+                    alert.variant === 'danger'
+                      ? 'bg-danger-soft text-danger'
+                      : 'bg-warning-soft text-warning'
+                  }`}
+                >
+                  <alert.icon className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs font-semibold text-ink-900">
+                    {alert.title}
+                  </span>
+                  <span className="mt-0.5 block text-[10px] leading-relaxed text-ink-500">
+                    {alert.description}
+                  </span>
+                </span>
+                <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink-300 transition group-hover:translate-x-0.5 group-hover:text-navy-700" />
+              </Link>
+            ))}
+          </CardBody>
+        </Card>
       ) : null}
 
       <div className="mt-6 grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
@@ -460,6 +665,29 @@ export default async function ClinicDashboardPage() {
       </div>
     </div>
   );
+}
+
+type PainelAlert = {
+  key: string;
+  icon: typeof Wallet;
+  title: string;
+  description: string;
+  href: string;
+  variant: 'danger' | 'warning';
+};
+
+/** Variação percentual vs. período anterior, para o `trend` do StatCard. */
+function trendOf(
+  current: number,
+  previous: number,
+): { value: string; direction: 'up' | 'down' | 'flat'; positive?: boolean } {
+  const pct = previous !== 0 ? ((current - previous) / Math.abs(previous)) * 100 : 0;
+  const rounded = Math.round(pct);
+  return {
+    value: `${Math.abs(rounded)}%`,
+    direction: rounded > 0 ? 'up' : rounded < 0 ? 'down' : 'flat',
+    positive: rounded >= 0,
+  };
 }
 
 function QuickAction({
