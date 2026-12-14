@@ -44,6 +44,22 @@ export const modulePages: Record<string, ModulePageConfig> = {
       'Vínculo com prontuário e financeiro',
     ],
   },
+  telemedicina: {
+    slug: 'telemedicina',
+    moduleKey: 'telemedicina',
+    permission: 'telemedicina:view',
+    eyebrow: 'Operação',
+    title: 'Telemedicina',
+    description:
+      'Consultas por vídeo com sala de espera, consentimento e integração ao atendimento clínico.',
+    icon: 'video',
+    capabilities: [
+      'Sessões vinculadas à consulta',
+      'Sala de espera virtual e consentimento',
+      'Sala de atendimento por vídeo (base)',
+      'Indicadores operacionais de telemedicina',
+    ],
+  },
   prontuarios: {
     slug: 'prontuarios',
     moduleKey: 'prontuarios',

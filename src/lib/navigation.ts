@@ -22,7 +22,8 @@ export type NavIconName =
   | 'boxes'
   | 'file-badge'
   | 'bell-ring'
-  | 'home';
+  | 'home'
+  | 'video';
 
 export interface NavItem {
   key: string;
@@ -73,6 +74,16 @@ const clinicDefinitions: ClinicNavDefinition[] = [
     icon: 'stethoscope',
     permission: 'consultas:view',
     moduleKey: 'consultas',
+    group: 'Operação',
+    groupOrder: 10,
+  },
+  {
+    key: 'telemedicina',
+    label: 'Telemedicina',
+    href: '/app/telemedicina',
+    icon: 'video',
+    permission: 'telemedicina:view',
+    moduleKey: 'telemedicina',
     group: 'Operação',
     groupOrder: 10,
   },

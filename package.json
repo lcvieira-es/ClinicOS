@@ -19,11 +19,17 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.16",
+    "@livekit/components-react": "^2.9.26",
+    "@livekit/components-styles": "^1.2.0",
     "@node-rs/argon2": "^2.2.2",
+    "@react-three/drei": "^10.7.9",
+    "@react-three/fiber": "^9.8.2",
     "@vercel/speed-insights": "^2.1.0",
     "clsx": "^2.1.1",
     "jose": "^6.2.15",
     "knex": "^3.3.0",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.20.2",
     "lucide-react": "^1.70.0",
     "next": "16.4.5",
     "pg": "^8.23.1",
@@ -32,6 +38,7 @@
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.0",
+    "three": "^0.187.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {

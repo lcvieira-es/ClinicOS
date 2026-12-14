@@ -22,6 +22,7 @@ import {
   UserCog,
   UserRoundCog,
   Users,
+  Video,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -52,6 +53,7 @@ const icons: Record<NavIconName, LucideIcon> = {
   'file-badge': FileBadge,
   'bell-ring': BellRing,
   home: Home,
+  video: Video,
 };
 
 export function NavIcon({

@@ -12,8 +12,11 @@ export interface EntitlementModule {
 }
 
 /**
- * Módulos efetivamente liberados:
- * módulos do plano ∪ adicionais ativos ∪ módulos de sistema (is_core).
+ * Módulos efetivamente liberados para a clínica.
+ * Inclui: módulos de sistema (is_core), módulos habilitados em clinic_modules
+ * (plano/adicional/cortesia) e, como fallback de compatibilidade, módulos do
+ * plano da assinatura ativa/não cancelada da clínica. Isso evita que clínicas
+ * existentes percam módulos adicionados ao plano após a criação.
  * A plataforma pode desativar um módulo globalmente via modules.is_active.
  */
 export async function getClinicEntitlements(
@@ -42,6 +45,14 @@ export async function getClinicEntitlements(
                  and cm.module_id = m.id
                  and cm.enabled = true
                  and (cm.expires_at is null or cm.expires_at > now())
+            )
+            or exists (
+              select 1
+                from subscriptions s
+                join plan_modules pm on pm.plan_id = s.plan_id
+               where s.clinic_id = $1
+                 and s.status <> 'cancelada'
+                 and pm.module_id = m.id
             )
           )
         order by m.key`,

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import {
   Boxes,
   ChevronDown,
@@ -125,7 +126,7 @@ export default async function PlatformModulesPage() {
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="text-xl font-bold text-navy-900">{module.name}</p>
+                            <Link href={`/admin/modulos/${module.key}`} className="text-xl font-bold text-navy-900 hover:underline">{module.name}</Link>
                             {module.is_core ? <Badge tone="success">Core</Badge> : null}
                             <Badge tone="neutral">{module.adoption} clínicas</Badge>
                           </div>

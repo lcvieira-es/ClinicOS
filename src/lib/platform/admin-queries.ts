@@ -729,3 +729,19 @@ export async function getAddableModules(
     );
   });
 }
+
+
+export async function getModuleCatalogItem(userId: string, key: string): Promise<ModuleCatalogItem | null> {
+  const items = await listModuleCatalog(userId);
+  return items.find((m) => m.key === key) ?? null;
+}
+
+export async function listPlansForModule(userId: string, moduleKey: string): Promise<Array<{ id: string; name: string; slug: string; included: boolean }>> {
+  return withPlatform(userId, async (tx) => {
+    return tx.query<{ id: string; name: string; slug: string; included: boolean }>(
+      `select p.id, p.name, p.slug, exists(select 1 from plan_modules pm join modules m on m.id=pm.module_id where pm.plan_id=p.id and m.key=$1) as included
+         from plans p where p.is_active=true order by p.sort_order, p.name`,
+      [moduleKey],
+    );
+  });
+}
