@@ -90,7 +90,7 @@ export default async function RecorrenciasPage({ searchParams }: { searchParams:
       {sp.erro ? <Alert variant="danger" className="mb-4">{decodeURIComponent(sp.erro)}</Alert> : null}
       {sp.msg ? <Alert variant="success" className="mb-4">{decodeURIComponent(sp.msg)}</Alert> : null}
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3 xl:grid-cols-4">
         <Card>
           <CardBody className="!p-4">
             <p className="text-xs font-semibold uppercase tracking-wide text-ink-400">Regras cadastradas</p>
