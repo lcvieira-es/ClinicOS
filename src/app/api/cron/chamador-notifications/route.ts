@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import {
-  listPendingNotifications,
+  claimPendingNotifications,
   markNotificationResult,
   sendNotification,
 } from '@/lib/chamador/notifications';
@@ -9,16 +9,27 @@ export const dynamic = 'force-dynamic';
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-/** Processa a fila de notificações do chamador. Falhas nunca afetam chamadas. */
+/** Processa a fila de notificacoes do chamador. Falhas nunca afetam chamadas. */
+function isAuthorized(request: Request): boolean {
+  const secret = process.env.CRON_SECRET?.trim();
+  const isProd = process.env.NODE_ENV === 'production';
+  if (isProd) {
+    return Boolean(secret) && request.headers.get('authorization') === `Bearer ${secret}`;
+  }
+  // Desenvolvimento local: permite sem secret para nao quebrar fluxo local.
+  if (!secret) return true;
+  return request.headers.get('authorization') === `Bearer ${secret}`;
+}
+
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret && request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!isAuthorized(request)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
   let sent = 0;
   let failed = 0;
   try {
-    const pending = await listPendingNotifications(20);
+    // Claim atomico evita dois workers processarem a mesma mensagem.
+    const pending = await claimPendingNotifications(20);
     for (const item of pending) {
       try {
         const result = await sendNotification(item);

@@ -1,14 +1,12 @@
-'use client';
+﻿'use client';
 
 import { useActionState } from 'react';
 import { LoaderCircle, Send, MessageCircle } from 'lucide-react';
 import { sendWhatsappAction } from '@/lib/clinic/actions/whatsapp';
-import { listWhatsappMessages, listWhatsappPatients } from '@/lib/clinic/whatsapp';
-import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardBody, CardHeader } from '@/components/ui/card';
 import { Field, Input, Select } from '@/components/ui/input';
-import { Badge, StatusBadge } from '@/components/ui/badge';
+import { StatusBadge } from '@/components/ui/badge';
 import { EmptyState } from '@/components/ui/empty-state';
 import { formatDateTime } from '@/lib/format';
 
@@ -41,17 +39,25 @@ export default function WhatsappPageClient({
 
   return (
     <div className="animate-fade space-y-5">
-      <div>
-        <h1 className="text-xl font-bold tracking-tight text-navy-900 sm:text-2xl">
-          WhatsApp
-        </h1>
-        <p className="mt-1 text-xs text-ink-500">
-          Lembretes e mensagens manuais vinculadas à agenda.
-        </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-navy-900 sm:text-2xl">
+            WhatsApp
+          </h1>
+          <p className="mt-1 text-xs text-ink-500">
+            Envio oficial pela WhatsApp Cloud API e historico de mensagens da clinica.
+          </p>
+        </div>
+        <a href="/app/whatsapp/integracao" className="inline-flex h-9 items-center rounded-xl border border-line px-3 text-xs font-semibold text-ink-700 hover:bg-surface-50">
+          Configurar integracao
+        </a>
       </div>
 
       <Card>
-        <CardHeader title="Nova mensagem" description="Registra e gera link para envio pelo WhatsApp." />
+        <CardHeader
+          title="Nova mensagem"
+          description="Envia pela API oficial quando a integracao da clinica estiver ativa. Fora da janela de 24h, use template aprovado."
+        />
         <CardBody>
           <form action={formAction} className="space-y-4">
             {state.error ? (
@@ -64,22 +70,11 @@ export default function WhatsappPageClient({
                 {state.success}
               </div>
             ) : null}
-            {state.waLink ? (
-              <a
-                href={state.waLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-emerald-700"
-              >
-                <MessageCircle className="h-4 w-4" />
-                Abrir no WhatsApp
-              </a>
-            ) : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Paciente" htmlFor="patientId">
                 <Select id="patientId" name="patientId" defaultValue="">
-                  <option value="">—</option>
+                  <option value="">-</option>
                   {patients.map((patient) => (
                     <option key={patient.id} value={patient.id}>
                       {patient.name}
@@ -87,14 +82,14 @@ export default function WhatsappPageClient({
                   ))}
                 </Select>
               </Field>
-              <Field label="Telefone (com DDD)" htmlFor="phone">
-                <Input id="phone" name="phone" inputMode="tel" placeholder="11999990000" />
+              <Field label="Telefone (com DDD) *" htmlFor="phone">
+                <Input id="phone" name="phone" inputMode="tel" placeholder="11999990000" required />
               </Field>
-              <Field label="Template" htmlFor="template">
+              <Field label="Template (opcional)" htmlFor="template">
                 <Input id="template" name="template" placeholder="lembrete_consulta" />
               </Field>
-              <Field label="Conteúdo *" htmlFor="content" className="sm:col-span-2">
-                <Input id="content" name="content" required placeholder="Olá! Lembrete da sua consulta…" />
+              <Field label="Conteudo (texto ou previa do template)" htmlFor="content" className="sm:col-span-2">
+                <Input id="content" name="content" placeholder="Ola! Sua mensagem..." />
               </Field>
             </div>
             <div className="flex items-center justify-end">
@@ -102,12 +97,12 @@ export default function WhatsappPageClient({
                 {pending ? (
                   <>
                     <LoaderCircle className="h-4 w-4 animate-spin" strokeWidth={2} />
-                    Registrando…
+                    Enviando...
                   </>
                 ) : (
                   <>
                     <Send className="h-4 w-4" strokeWidth={2} />
-                    Registrar mensagem
+                    Enviar mensagem
                   </>
                 )}
               </Button>
@@ -117,13 +112,13 @@ export default function WhatsappPageClient({
       </Card>
 
       <Card>
-        <CardHeader title="Histórico" description={`${messages.length} mensagem(ns)`} />
+        <CardHeader title="Historico" description={`${messages.length} mensagem(ns)`} />
         <CardBody className="p-0">
           {messages.length === 0 ? (
             <EmptyState
               icon={MessageCircle}
               title="Nenhuma mensagem registrada"
-              description="Registre a primeira mensagem."
+              description="As mensagens enviadas e recebidas aparecerao aqui."
               className="py-8"
             />
           ) : (
@@ -139,7 +134,7 @@ export default function WhatsappPageClient({
                   <p className="mt-1 text-xs text-ink-700">{message.body}</p>
                   <p className="mt-1 text-[10px] text-ink-400">
                     {formatDateTime(message.created_at)}
-                    {message.template_key ? ` · template ${message.template_key}` : ''}
+                    {message.template_key ? ` - template ${message.template_key}` : ''}
                   </p>
                 </div>
               ))}
@@ -150,3 +145,4 @@ export default function WhatsappPageClient({
     </div>
   );
 }
+
