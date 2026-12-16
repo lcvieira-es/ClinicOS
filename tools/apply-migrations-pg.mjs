@@ -60,7 +60,7 @@ try {
     (await client.query(`select version from schema_migrations`)).rows.map((r) => String(r.version)),
   );
 
-  console.log(`Aplicando ${files.length} migrations em ${connectionString.replace(/:[^:@]*@/, ':***@')}...`);
+  console.log(`Aplicando ${files.length} migrations em ${connectionString.replace(/(:\/\/[^:]+:).*@/, '$1***@')}...`);
   for (const file of files) {
     const version = file.replace(/\.sql$/, '');
     if (registered.has(version)) {
