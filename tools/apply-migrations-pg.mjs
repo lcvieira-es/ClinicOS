@@ -47,10 +47,44 @@ try {
     .filter((file) => file.endsWith('.sql'))
     .sort();
 
+  // Controle de versao: mesmo DDL da 018 (create if not exists => seguro).
+  // Permite reexecucao idempotente: em base ja migrada (ex.: 047 em producao)
+  // so as migrations pendentes (048+) sao aplicadas.
+  await client.query(`
+    create table if not exists schema_migrations (
+      version     text primary key,
+      applied_at  timestamptz not null default now()
+    );
+  `);
+  const registered = new Set(
+    (await client.query(`select version from schema_migrations`)).rows.map((r) => String(r.version)),
+  );
+
   console.log(`Aplicando ${files.length} migrations em ${connectionString.replace(/:[^:@]*@/, ':***@')}...`);
   for (const file of files) {
+    const version = file.replace(/\.sql$/, '');
+    if (registered.has(version)) {
+      console.log(`  SKIP ${file} (ja aplicada)`);
+      continue;
+    }
     const sql = await readFile(path.join(migrationsDir, file), 'utf8');
-    await client.query(sql);
+    // Cada migration roda em transação explicita: falha no meio => rollback
+    // completo do arquivo (nunca fica DDL/policies pela metade).
+    try {
+      await client.query('begin');
+      await client.query(sql);
+      await client.query('commit');
+    } catch (err) {
+      await client.query('rollback').catch(() => {});
+      console.error(`  FALHA ${file} (rollback executado): ${err.message}`);
+      throw err;
+    }
+    // Registra apos o commit (a 018 ja se auto-registra; on conflict => no-op).
+    await client.query(
+      `insert into schema_migrations (version, applied_at) values ($1, now()) on conflict (version) do nothing`,
+      [version],
+    );
+    registered.add(version);
     console.log(`  OK ${file}`);
   }
 
@@ -77,7 +111,15 @@ try {
         path.resolve(process.cwd(), 'db', 'dev-seed.sql'),
         'utf8',
       );
-      await client.query(seedSql.replaceAll('__DEMO_PASSWORD_HASH__', passwordHash));
+      try {
+        await client.query('begin');
+        await client.query(seedSql.replaceAll('__DEMO_PASSWORD_HASH__', passwordHash));
+        await client.query('commit');
+      } catch (err) {
+        await client.query('rollback').catch(() => {});
+        console.error(`  FALHA dev-seed.sql (rollback executado): ${err.message}`);
+        throw err;
+      }
       console.log('  OK dev-seed.sql (dados de demonstração)');
     }
   }
