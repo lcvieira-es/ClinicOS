@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isCronAuthorized } from '@/lib/security/cron-auth';
 import { trustedQuery, withTrustedTransaction } from '@/lib/db';
 import { generateRecurringOccurrencesTx } from '@/lib/clinic/financeiro-etapa14';
 
@@ -11,8 +12,9 @@ export const maxDuration = 60;
  * Roda diariamente via Vercel Cron; idempotente por regra + data.
  */
 export async function GET(request: Request) {
-  const secret = process.env.CRON_SECRET;
-  if (secret && request.headers.get('authorization') !== `Bearer ${secret}`) {
+  // Autenticacao obrigatoria antes de qualquer consulta, transacao ou
+  // escrita financeira. Sem CRON_SECRET valida => 401, sempre.
+  if (!isCronAuthorized(request)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 

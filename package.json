@@ -15,7 +15,8 @@
     "db:test-connection": "node tools/test-db-connection.mjs",
     "rls:check": "node tools/rls-check.mjs",
     "test:convenios": "node tools/test-insurance-module.mjs",
-    "test:chamador": "node tools/test-chamador.mjs"
+    "test:chamador": "node tools/test-chamador.mjs",
+    "test:cron": "node tools/test-cron-auth.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.16",
