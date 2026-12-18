@@ -294,6 +294,11 @@ export function LandingPage() {
       <footer className="border-t border-line py-10">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-6 text-sm text-ink-500 md:flex-row">
           <p className="text-lg font-bold text-navy-900">Clinic<span className="text-mint-400">OS</span></p>
+          <nav className="flex items-center gap-6">
+            <Link href="/privacidade" className="hover:text-navy-900">
+              Política de Privacidade
+            </Link>
+          </nav>
           <p>© 2026 ClinicOS. Tecnologia que cuida de quem cuida.</p>
         </div>
       </footer>
