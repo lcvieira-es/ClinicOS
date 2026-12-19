@@ -2,11 +2,17 @@
 
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+import { after } from 'next/server';
 import { z } from 'zod';
 import { guardAction, requireModulePermission } from '@/lib/clinic/module-guard';
 import { withTenant } from '@/lib/db';
 import { getUsage, limitError, readPlanLimits } from '@/lib/clinic/limits';
 import type { ClinicFormState } from '@/lib/clinic/form-state';
+import {
+  enqueueAppointmentNotification,
+  ignorePendingAppointmentNotifications,
+  sendDueAppointmentNotifications,
+} from '@/lib/whatsapp/appointment-notifications';
 import {
   ActionError,
   errorMessage,
@@ -203,7 +209,7 @@ export async function createAppointmentAction(
   const startIso = `${data.date}T${data.time}:00-03:00`;
 
   try {
-    const id = await withTenant({ userId, clinicId }, async (tx) => {
+    const { id, confirmationNotificationId } = await withTenant({ userId, clinicId }, async (tx) => {
       // Bloqueio de concorrência: serializa por profissional.
       await tx.query(`select pg_advisory_xact_lock(hashtext($1))`, [
         data.professionalId,
@@ -277,11 +283,38 @@ export async function createAppointmentAction(
         [clinicId, appointmentId, userId],
       );
 
-      return appointmentId;
+      // Gatilho WhatsApp: apenas ENFILEIRA a confirmacao (idempotente,
+      // validada no banco). Nenhuma chamada HTTP nesta transacao — falhas do
+      // provedor nunca interrompem o agendamento.
+      const confirmationNotificationId = await enqueueAppointmentNotification(
+        tx,
+        clinicId,
+        appointmentId,
+        'confirmacao',
+      );
+
+      return { id: appointmentId, confirmationNotificationId };
     });
 
     revalidatePath('/app/agenda');
     revalidatePath('/app/consultas');
+
+    // Envio depois do commit (after): assincrono em relacao a resposta e ao
+    // fluxo clinico; se falhar, o cron diario retoma a retentativa.
+    if (confirmationNotificationId) {
+      try {
+        after(async () => {
+          try {
+            await sendDueAppointmentNotifications();
+          } catch {
+            // Falha segura: retomado pelo cron /api/cron/appointment-reminders.
+          }
+        });
+      } catch {
+        // after indisponivel neste contexto: cron retoma a retentativa.
+      }
+    }
+
     return { success: 'Agendamento criado com sucesso.', id };
     } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -338,6 +371,10 @@ export async function cancelAppointmentAction(formData: FormData) {
             reason || 'Cancelado pelo usuário.',
           ],
         );
+
+        // Cancelamento invalida confirmacao/lembrete ainda nao enviados
+        // (mesma transacao, sem HTTP).
+        await ignorePendingAppointmentNotifications(tx, appointmentId);
       },
     );
 

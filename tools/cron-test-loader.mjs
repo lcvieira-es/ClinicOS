@@ -7,7 +7,9 @@
 //                     permitindo afirmar que NENHUMA consulta acontece antes da
 //                     autenticacao;
 // - `server-only`  -> modulo vazio (so existe para impedir import no client);
-// - `next/server`  -> `next/server.js` (subpath aceito pelo package exports).
+// - `next/server`  -> `next/server.js` (subpath aceito pelo package exports);
+// - `./x`/`../x`   -> imports relativos sem extensao em arquivos .ts (Next):
+//                     `./message-service` -> `./message-service.ts`.
 import { existsSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -52,6 +54,23 @@ export function resolve(specifier, context, nextResolve) {
       return { url: DB_STUB_URL, shortCircuit: true };
     }
     const url = resolveSourceFile(path.join(root, 'src', relative));
+    if (url) {
+      return { url, shortCircuit: true };
+    }
+  }
+
+  // Imports relativos sem extensao dentro de arquivos TS (convencoes do Next):
+  // `./message-service` -> `./message-service.ts` (e `./x.js` -> `./x.ts`).
+  if (
+    (specifier.startsWith('./') || specifier.startsWith('../')) &&
+    context.parentURL &&
+    /\.(ts|tsx)$/.test(fileURLToPath(context.parentURL))
+  ) {
+    const base = path.resolve(
+      path.dirname(fileURLToPath(context.parentURL)),
+      specifier.replace(/\.js$/, ''),
+    );
+    const url = resolveSourceFile(base);
     if (url) {
       return { url, shortCircuit: true };
     }

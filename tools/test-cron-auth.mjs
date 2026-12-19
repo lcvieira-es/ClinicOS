@@ -1,6 +1,7 @@
 // Testes de autenticacao dos endpoints Cron:
 //   - src/app/api/cron/finance-recurring/route.ts
 //   - src/app/api/cron/audit-check/route.ts
+//   - src/app/api/cron/appointment-reminders/route.ts
 //
 // Cobre a funcao central (src/lib/security/cron-auth.ts) e os handlers HTTP,
 // garantindo que:
@@ -45,6 +46,9 @@ const financeRoute = await import(
   tsUrl('src/app/api/cron/finance-recurring/route.ts')
 );
 const auditRoute = await import(tsUrl('src/app/api/cron/audit-check/route.ts'));
+const remindersRoute = await import(
+  tsUrl('src/app/api/cron/appointment-reminders/route.ts')
+);
 
 const originalSecret = process.env.CRON_SECRET;
 const originalNodeEnv = process.env.NODE_ENV;
@@ -136,6 +140,7 @@ process.env.NODE_ENV = originalNodeEnv;
 const endpoints = [
   ['finance-recurring', financeRoute],
   ['audit-check', auditRoute],
+  ['appointment-reminders', remindersRoute],
 ];
 
 for (const [nome, route] of endpoints) {
